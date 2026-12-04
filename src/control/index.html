@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; img-src 'self' file: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>The Wall Control</title>
+  <link rel="stylesheet" href="control.css">
+</head>
+<body>
+  <header>
+    <div class="brand">THE WALL <span>CONTROL</span></div>
+    <div class="stat"><label>Preset</label><b id="stPreset">–</b></div>
+    <div class="stat"><label>Genre</label><b id="stGenre">–</b></div>
+    <div class="stat num"><label>BPM</label><b id="stBpm">–</b></div>
+    <div class="stat num"><label>FPS</label><b id="stFps">–</b></div>
+    <div class="stat num opt"><label>Render</label><b id="stRes">–</b></div>
+    <div class="stat wide"><label>Audio</label><b id="stAudio">–</b></div>
+    <div class="swatches" id="stColors"></div>
+    <canvas id="graph" class="graph" width="300" height="46" title="Verlauf der letzten 15 s: Bass (rot) · Mitten (gelb) · Höhen (cyan) · Striche = Kicks · grau hinterlegt = Break"></canvas>
+    <div class="master-quick">
+      <div class="bri"><label>Hintergrund</label><input type="range" data-path="master.bgBrightness" min="0" max="1" step="0.01"><output data-out="master.bgBrightness" data-fmt="pct"></output></div>
+      <div class="bri"><label>Logo</label><input type="range" data-path="master.logoBrightness" min="0" max="1" step="0.01"><output data-out="master.logoBrightness" data-fmt="pct"></output></div>
+      <div class="bri master"><label>Master</label><input type="range" data-path="master.brightness" min="0" max="1" step="0.01"><output data-out="master.brightness" data-fmt="pct"></output></div>
+    </div>
+    <button id="btnPad" class="hbtn" title="Quick-Pad-Sidebar ein-/ausblenden">▤ Pads</button>
+    <button id="btnFull" class="hbtn" title="Vollbild (F11)">⛶ Vollbild</button>
+    <button id="btnAbout" class="hbtn" title="Über The Wall Control">ⓘ</button>
+    <button id="blackout" class="blackout" title="Taste B · zugleich Not-Aus für alle Flashes">BLACKOUT</button>
+  </header>
+  <dialog id="about" class="about">
+    <h2>The Wall Control</h2>
+    <p id="aboutVer" class="hint"></p>
+    <p>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände – Window Capture für Resolume Arena.</p>
+    <p>
+      <a href="#" data-url="https://github.com/oDerPaul">github.com/oDerPaul</a><br>
+      <a href="#" data-url="https://d3rp4ul.it">d3rp4ul.it</a>
+    </p>
+    <p class="hint">MIT-Lizenz · © oDerPaul<br><span id="aboutData"></span></p>
+    <button id="aboutClose">Schließen</button>
+  </dialog>
+
+  <div class="workspace">
+  <main>
+    <!-- ================= GENRE & AUDIO ================= -->
+    <section class="card" data-sec="audio">
+      <h2>Genre-Profil</h2>
+      <div id="genreList" class="genres"></div>
+      <div class="row">
+        <button id="genreFav" class="grow" title="Markiert die passenden Presets mit Stern und setzt Tempo, Nachleuchten und Beat-Schwelle">★ Genre-Favoriten laden</button>
+      </div>
+      <div class="hint" id="genreHint"></div>
+
+      <h2 class="sub">Audio-Eingang</h2>
+      <div class="row">
+        <select id="device" class="grow"></select>
+        <button data-cmd="reloadAudio" title="Audio neu verbinden">⟳</button>
+      </div>
+      <div class="meters">
+        <div class="meter"><span>Bass</span><div><i id="mBass"></i></div></div>
+        <div class="meter"><span>Mitten</span><div><i id="mMid"></i></div></div>
+        <div class="meter"><span>Höhen</span><div><i id="mHigh"></i></div></div>
+        <div class="leds">
+          <div class="led" id="ledBeat">KICK</div>
+          <div class="led" id="ledSnare">SNARE</div>
+          <div class="led" id="ledBreak" title="Ruhige Phase erkannt → Ambient-Modus">BREAK</div>
+        </div>
+      </div>
+      <div class="ctl"><label>Gain / Empfindlichkeit <output data-out="audio.gain" data-fmt="db"></output></label>
+        <input type="range" data-path="audio.gain" min="-24" max="24" step="0.5"></div>
+      <div class="ctl"><label>Kick-Schwelle <output data-out="audio.beatThreshold" data-fmt="x"></output></label>
+        <input type="range" data-path="audio.beatThreshold" min="1.1" max="4" step="0.05"></div>
+      <div class="ctl"><label>Snare-Schwelle <output data-out="audio.snareThreshold" data-fmt="x"></output></label>
+        <input type="range" data-path="audio.snareThreshold" min="1.1" max="4" step="0.05"></div>
+      <details>
+        <summary>Reaktionszeiten (vom Genre-Profil gesetzt)</summary>
+        <div class="ctl"><label>Attack <output data-out="audio.attack" data-fmt="pct"></output></label>
+          <input type="range" data-path="audio.attack" min="0" max="1" step="0.01"></div>
+        <div class="ctl"><label>Decay Mitten/Höhen <output data-out="audio.smoothing" data-fmt="pct"></output></label>
+          <input type="range" data-path="audio.smoothing" min="0" max="1" step="0.01"></div>
+        <div class="ctl"><label>Sub-Bass-Trägheit <output data-out="audio.bassRelease" data-fmt="pct"></output></label>
+          <input type="range" data-path="audio.bassRelease" min="0" max="1" step="0.01"></div>
+        <div class="ctl"><label>Beat-Blitzdauer <output data-out="audio.beatDecay" data-fmt="ms"></output></label>
+          <input type="range" data-path="audio.beatDecay" min="40" max="400" step="5"></div>
+        <div class="ctl"><label>Min. Kick-Abstand <output data-out="audio.minBeatMs" data-fmt="ms"></output></label>
+          <input type="range" data-path="audio.minBeatMs" min="150" max="500" step="5"></div>
+        <div class="ctl"><label>Snare-Gewichtung (Logo) <output data-out="audio.snareWeight" data-fmt="pct"></output></label>
+          <input type="range" data-path="audio.snareWeight" min="0" max="1" step="0.01"></div>
+      </details>
+      <div class="row">
+        <label class="chk"><input type="checkbox" data-path="audio.breakDetect"> Break-Erkennung (Ambient-Modus)</label>
+      </div>
+      <div class="ctl"><label>Ambient-Stärke im Break <output data-out="audio.breakDim" data-fmt="pct"></output></label>
+        <input type="range" data-path="audio.breakDim" min="0" max="1" step="0.01"></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" data-path="audio.autoGain"> Auto-Gain</label>
+        <label class="chk"><input type="checkbox" data-path="audio.testBeat"> Test-Beat 128 BPM</label>
+      </div>
+      <button data-cmd="tap" class="tap" title="Leertaste">TAP / BEAT (Leertaste)</button>
+    </section>
+
+    <!-- ================= PRESETS ================= -->
+    <section class="card" data-sec="presets">
+      <h2>Visual-Presets <small id="favCount">★ = im Auto-Switch</small></h2>
+      <div id="presetList" class="presets"></div>
+      <div class="row">
+        <button data-cmd="prev">◀ Zurück</button>
+        <button data-cmd="next">Weiter ▶</button>
+        <button id="favAll" title="Alle Presets für den Auto-Switch aktivieren">★ Alle an</button>
+        <button id="favNone" title="Alle Presets für den Auto-Switch deaktivieren">☆ Alle aus</button>
+      </div>
+      <h2 class="sub">Übergang</h2>
+      <select data-path="visual.transition">
+        <option value="cut">Hart (Cut)</option>
+        <option value="crossfade">Crossfade</option>
+        <option value="fadeblack">Fade-to-Black mit Timeout</option>
+      </select>
+      <div class="ctl" id="ctlTransTime"><label>Übergangszeit <output data-out="visual.transitionTime" data-fmt="sec2"></output></label>
+        <input type="range" data-path="visual.transitionTime" min="0.05" max="3" step="0.05"></div>
+      <div class="ctl" id="ctlTransHold"><label>Timeout (Schwarz-Pause) <output data-out="visual.transitionHold" data-fmt="sec2"></output></label>
+        <input type="range" data-path="visual.transitionHold" min="0.1" max="1.5" step="0.05"></div>
+      <h2 class="sub">Globale Regler</h2>
+      <div class="ctl"><label>Dichte / Anzahl <output data-out="visual.density" data-fmt="pct"></output></label>
+        <input type="range" data-path="visual.density" min="0" max="1" step="0.01"></div>
+      <div class="ctl"><label>Linienstärke <output data-out="visual.thickness" data-fmt="pct"></output></label>
+        <input type="range" data-path="visual.thickness" min="0" max="1" step="0.01"></div>
+      <div class="ctl"><label>Tempo <output data-out="visual.speed" data-fmt="pct"></output></label>
+        <input type="range" data-path="visual.speed" min="0" max="1" step="0.01"></div>
+      <div class="ctl"><label>Nachleuchten (Trails) <output data-out="visual.trails" data-fmt="pct"></output></label>
+        <input type="range" data-path="visual.trails" min="0" max="1" step="0.01"></div>
+      <div class="ctl"><label>Glow <output data-out="visual.glow" data-fmt="pct"></output></label>
+        <input type="range" data-path="visual.glow" min="0" max="1" step="0.01"></div>
+      <label class="chk"><input type="checkbox" data-path="visual.mirror"> Spiegeln / Symmetrie</label>
+      <div id="presetCfg" class="preset-cfg"></div>
+    </section>
+
+    <!-- ================= AUTO & FARBEN ================= -->
+    <section class="card" data-sec="auto">
+      <h2>Auto-Switch</h2>
+      <div class="row">
+        <label class="chk big"><input type="checkbox" data-path="auto.enabled"> Auto-Switch aktiv <kbd>A</kbd></label>
+        <button data-cmd="autoNow">Jetzt wechseln</button>
+      </div>
+      <div class="progress"><i id="autoProg"></i></div>
+      <select data-path="auto.mode">
+        <option value="time">Nach Zeit (wechselt auf dem nächsten Beat)</option>
+        <option value="beats">Nach Anzahl Beats</option>
+      </select>
+      <div class="ctl" id="ctlSeconds"><label>Intervall <output data-out="auto.seconds" data-fmt="sec"></output></label>
+        <input type="range" data-path="auto.seconds" min="4" max="120" step="1"></div>
+      <div class="ctl" id="ctlBeats"><label>Beats bis Wechsel <output data-out="auto.beats" data-fmt="int"></output></label>
+        <input type="range" data-path="auto.beats" min="4" max="128" step="4"></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" data-path="auto.random"> Zufällige Reihenfolge</label>
+        <label class="chk"><input type="checkbox" data-path="auto.switchPalette"> Palette mitwechseln</label>
+      </div>
+      <label class="chk"><input type="checkbox" data-path="auto.onDrop"> Beim Drop nach einem Break sofort wechseln</label>
+      <label class="chk"><input type="checkbox" data-path="auto.pauseOnBreak"> Auto-Switch in ruhigen Phasen pausieren</label>
+      <div class="ctl"><label>Mindest-Haltezeit (harte Sperre) <output data-out="auto.minHold" data-fmt="sec"></output></label>
+        <input type="range" data-path="auto.minHold" min="5" max="60" step="1"></div>
+      <div class="hint mono" id="autoState"></div>
+
+      <h2 class="sub">Farbpalette <small id="palCount">☑ = im Auto-Farbwechsel</small></h2>
+      <div id="paletteList" class="palettes"></div>
+      <div class="row">
+        <button id="palAll" class="grow">☑ Alle an</button>
+        <button id="palNone" class="grow">☐ Alle aus</button>
+      </div>
+      <div class="ctl"><label>Auto-Color-Cycle: Wechsel alle <output data-out="colorCycleBeats" data-fmt="beats"></output></label>
+        <input type="range" data-path="colorCycleBeats" min="4" max="64" step="4"></div>
+      <div class="hint">„Auto-Color-Cycle“ und „Palette mitwechseln“ nutzen nur angehakte Paletten (keine angehakt → Farbrad).</div>
+
+      <h2 class="sub">Eigene Farben <small>Klick = an/aus · aktiviert „Eigene Farben“</small></h2>
+      <div id="customColors" class="ccolors"></div>
+      <div class="row">
+        <input type="color" id="ccPick" value="#ff4000">
+        <input type="text" id="ccHex" placeholder="#RRGGBB" maxlength="7" class="hex">
+        <button id="ccAdd" class="grow">+ Farbe hinzufügen</button>
+      </div>
+      <button id="ccSaveSet">💾 Aktuelle Auswahl als Farb-Set speichern</button>
+      <div id="ccSets" class="ccsets"></div>
+      <div class="hint">Tipp: Für LED-Wände wirken reine, voll gesättigte Farben am besten.</div>
+    </section>
+
+    <!-- ================= SZENEN ================= -->
+    <section class="card" data-sec="scenes">
+      <h2>Szenen / Quick-Slots</h2>
+      <div id="sceneList" class="scenes"></div>
+      <div class="hint">Klick = Szene abrufen · 💾 = aktuellen Zustand speichern (Preset, Farben, Logo, Effekte, Regler, Übergang).<br>
+        Tasten: <kbd>F1</kbd>–<kbd>F8</kbd> abrufen · <kbd>Shift</kbd>+<kbd>F1</kbd>–<kbd>F8</kbd> speichern</div>
+      <h2 class="sub">Flash-Einstellungen <small>Live-Flashes: Quick-Pads rechts · S/X halten</small></h2>
+      <div class="ctl"><label>Strobe-Frequenz <output data-out="fx.strobeRate" data-fmt="hz"></output></label>
+        <input type="range" data-path="fx.strobeRate" min="2" max="25" step="1"></div>
+      <select data-path="fx.strobeColor">
+        <option value="white">Strobe (Taste S): Weiß bzw. 1. eigene Farbe</option>
+        <option value="palette">Strobe (Taste S): Palettenfarben im Wechsel</option>
+      </select>
+    </section>
+
+    <!-- ================= VIDEO-CLIPS ================= -->
+    <section class="card" data-sec="videos">
+      <h2>Video-Clips <small>für das Preset „Video-Clips“</small></h2>
+      <div id="videoList" class="videos"></div>
+      <div class="row">
+        <button id="videoAdd" class="grow">+ Videos laden (MP4/WebM)</button>
+        <button id="videoShow" title="Video-Preset starten">▶ Video-Preset</button>
+      </div>
+      <div class="ctl"><label>Clip-Wechsel alle <output data-out="videos.switchBeats" data-fmt="beatsOff"></output></label>
+        <input type="range" data-path="videos.switchBeats" min="0" max="128" step="8"></div>
+      <select data-path="videos.fit">
+        <option value="cover">Füllend (Ränder abschneiden)</option>
+        <option value="contain">Ganz sichtbar (schwarze Balken)</option>
+      </select>
+      <div class="hint">Clips laufen stumm, pumpen auf Bass/Kick und springen je nach Preset-Regler „Beat-Sprünge“ im Clip.
+        Eigene Dateien verwenden (z. B. einen Musikclip, den du selbst besitzt). Dichte = Kontrast/Sättigung.</div>
+    </section>
+
+    <!-- ================= MIDI ================= -->
+    <section class="card wide2" data-sec="midi">
+      <h2>MIDI-Steuerung</h2>
+      <div class="row">
+        <select id="midiInput" class="grow"></select>
+        <div class="led small" id="midiLed">MIDI</div>
+      </div>
+      <div class="hint mono" id="midiLast">Noch keine MIDI-Daten empfangen.</div>
+      <div id="midiMaps" class="maps"></div>
+      <div class="row">
+        <button id="midiAdd" class="grow">+ Neue Zuordnung</button>
+        <button id="midiQuick" title="Legt Zuordnungen für Presets 1–8 an (danach Learn klicken)">+ 8 Preset-Slots</button>
+      </div>
+      <div class="hint">„Learn“ klicken → Taste/Regler am MIDI-Gerät bewegen. <kbd>Esc</kbd> bricht ab.<br>
+        Halte-Aktionen (Logo-Flash, Strobe, Blackout-Flash) sind nur aktiv, solange die Taste gedrückt ist.
+        Regler-Aktionen funktionieren mit CC-Drehreglern/Fadern.</div>
+    </section>
+
+    <!-- ================= OUTPUT ================= -->
+    <section class="card" data-sec="output">
+      <h2>Output-Fenster „LED-Wall Output“</h2>
+      <div class="row wrap">
+        <button data-size="640x360">640×360</button>
+        <button data-size="1280x720">1280×720</button>
+        <button data-size="1920x1080">1920×1080</button>
+        <button data-size="1024x1024">1:1</button>
+      </div>
+      <div class="row">
+        <input type="number" id="outW" min="64" max="7680" value="1280"> ×
+        <input type="number" id="outH" min="36" max="4320" value="720">
+        <button id="outApply">Größe setzen</button>
+      </div>
+      <div class="row">
+        <select id="displays" class="grow"></select>
+        <button id="outDisplay" title="Output randlos auf diesen Monitor legen">Vollbild auf Monitor</button>
+      </div>
+      <div class="row">
+        <button id="outShow">Output zeigen / neu öffnen</button>
+        <button id="outCenter">Zentrieren</button>
+      </div>
+      <div class="ctl"><label>Interne Render-Auflösung <output data-out="output.renderScale" data-fmt="pct"></output></label>
+        <input type="range" data-path="output.renderScale" min="0.1" max="1" step="0.05"></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" data-path="output.pixelated"> Pixel-Look (scharf hochskalieren)</label>
+      </div>
+      <div class="row">
+        <select data-path="output.fpsCap" data-type="number" class="grow">
+          <option value="30">FPS-Limit: 30</option>
+          <option value="50">FPS-Limit: 50</option>
+          <option value="60">FPS-Limit: 60</option>
+          <option value="0">FPS-Limit: aus (Monitor-Rate)</option>
+        </select>
+        <label class="chk"><input type="checkbox" data-path="output.alwaysOnTop"> Immer im Vordergrund</label>
+      </div>
+      <div class="hint">
+        Resolume: <b>Sources → Window Capture → „LED-Wall Output“</b>.<br>
+        Das Output-Fenster ist rahmenlos – mit der Maus ziehen zum Verschieben.<br>
+        Tasten: <kbd>1</kbd>–<kbd>9</kbd> Preset · <kbd>←</kbd>/<kbd>→</kbd> Wechsel · <kbd>Leertaste</kbd> Tap · <kbd>B</kbd> Blackout · <kbd>A</kbd> Auto
+      </div>
+    </section>
+    <!-- ================= LOGO-DOCK (volle Breite, ganz unten) ================= -->
+    <section class="card dock" id="logoDock" data-sec="logos">
+      <h2>DJ-Logos &amp; Overlays <small>Basis-Logos laufen immer · DJ-Logos per Haken zuschalten</small></h2>
+      <div class="dock-cols">
+        <div class="dock-col">
+          <h2 class="sub">Logo-Liste</h2>
+          <div id="groupTabs" class="group-tabs"></div>
+          <div class="row" id="groupEdit">
+            <input type="text" id="groupName" class="grow txt" maxlength="32" placeholder="Gruppenname">
+            <button id="groupRename" title="Gruppe umbenennen">Umbenennen</button>
+            <button id="groupDelete" title="Gruppe löschen (Logos wandern nach „Club/Standard“)">Löschen</button>
+          </div>
+          <div id="logoList" class="logos"></div>
+          <div class="row">
+            <button id="logoAdd" class="grow">+ Bild-Logo(s)</button>
+            <button id="textAdd" class="grow">+ Text-Logo</button>
+          </div>
+          <button id="djAllOff" title="Alle zuschaltbaren DJ-Logos aus der Rotation nehmen (Basis-Logos bleiben)">DJ-Logos: alle aus</button>
+          <div class="rotline" id="logoRot"></div>
+      <div id="textEditor" class="text-editor" hidden>
+        <h2 class="sub" id="teTitle">Neues Text-Logo</h2>
+        <input type="text" id="teLine1" class="txt" placeholder="Zeile 1: DJ-Name" maxlength="40">
+        <input type="text" id="teLine2" class="txt" placeholder="Zeile 2 (optional): Crew / Zusatz" maxlength="60">
+        <div class="row">
+          <select id="teFont" class="grow"></select>
+          <input type="color" id="teColor" value="#ffffff" title="Textfarbe (Weiß empfohlen, damit der Farb-Tint sauber greift)">
+        </div>
+        <label class="chk"><input type="checkbox" id="teCaps" checked> GROSSBUCHSTABEN (besser lesbar auf LED)</label>
+        <div class="ctl"><label>Buchstabenabstand <output id="teSpacingOut"></output></label>
+          <input type="range" id="teSpacing" min="0" max="0.5" step="0.01" value="0.05"></div>
+        <canvas id="tePreview" width="640" height="200"></canvas>
+        <div class="row">
+          <button id="teSave" class="grow primary">Speichern</button>
+          <button id="teCancel">Abbrechen</button>
+        </div>
+      </div>
+          <div class="hint" id="logoErr"></div>
+          <div class="hint">Klick auf ein Logo = bearbeiten · <b>▶</b> = sofort auf die Wand · <span class="dot on"></span> = in der Rotation.
+            Rotation = nur Basis-Logos + zugeschaltete DJ-Logos (bei gewählter Gruppe nur aus dieser Gruppe).</div>
+        </div>
+        <div class="dock-col" id="logoDetail"></div>
+        <div class="dock-col">
+      <h2 class="sub">Auto-Logo-Wechsel (Rotation)</h2>
+      <div class="row">
+        <label class="chk big"><input type="checkbox" data-path="logo.auto.enabled"> Aktiv</label>
+        <button data-cmd="logoNext">Nächstes Logo</button>
+      </div>
+      <div class="progress"><i id="logoProg"></i></div>
+      <select data-path="logo.auto.mode">
+        <option value="time">Nach Zeit (auf dem nächsten Beat)</option>
+        <option value="beats">Nach Anzahl Beats</option>
+      </select>
+      <div class="ctl" id="ctlLogoSec"><label>Intervall <output data-out="logo.auto.seconds" data-fmt="sec"></output></label>
+        <input type="range" data-path="logo.auto.seconds" min="5" max="300" step="5"></div>
+      <div class="ctl" id="ctlLogoBeats"><label>Beats bis Wechsel <output data-out="logo.auto.beats" data-fmt="int"></output></label>
+        <input type="range" data-path="logo.auto.beats" min="8" max="256" step="8"></div>
+      <div class="ctl"><label>Logo-Wechsel: Fade <output data-out="logo.fadeTime" data-fmt="sec2"></output></label>
+        <input type="range" data-path="logo.fadeTime" min="0.05" max="1.5" step="0.05"></div>
+      <div class="ctl"><label>Logo-Wechsel: Timeout <output data-out="logo.hold" data-fmt="sec2"></output></label>
+        <input type="range" data-path="logo.hold" min="0" max="1.5" step="0.05"></div>
+
+      <h2 class="sub">Position & Größe</h2>
+      <div class="ctl"><label>Größe (Master, × Einzelgröße je Logo) <output data-out="logo.size" data-fmt="pct"></output></label>
+        <input type="range" data-path="logo.size" min="0.05" max="1" step="0.01"></div>
+      <div class="ctl"><label>Position X <output data-out="logo.x" data-fmt="pos"></output></label>
+        <input type="range" data-path="logo.x" min="-1" max="1" step="0.01" data-reset="0"></div>
+      <div class="ctl"><label>Position Y <output data-out="logo.y" data-fmt="pos"></output></label>
+        <input type="range" data-path="logo.y" min="-1" max="1" step="0.01" data-reset="0"></div>
+      <div class="ctl"><label>Deckkraft <output data-out="logo.opacity" data-fmt="pct"></output></label>
+        <input type="range" data-path="logo.opacity" min="0" max="1" step="0.01"></div>
+
+      <h2 class="sub">Logo-Basis-Effekte <small>immer aktiv, wenn angehakt</small></h2>
+      <div class="effects">
+        <label class="chk" data-fx="pump"><input type="checkbox" data-path="logo.pump.on"> Bass-Pump</label>
+        <input type="range" data-path="logo.pump.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="tint"><input type="checkbox" data-path="logo.tint.on"> Farb-Tint</label>
+        <input type="range" data-path="logo.tint.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="cutout"><input type="checkbox" data-path="logo.cutout.on"> Freistellung</label>
+        <input type="range" data-path="logo.cutout.amount" min="0" max="1" step="0.01">
+      </div>
+
+          <label class="chk"><input type="checkbox" data-path="logo.lumaKey"> Alle Logos: Schwarz → transparent (alt; besser Chroma-Key pro Logo)</label>
+          <div class="hint">Doppelklick auf einen Positions-Regler = zentrieren.</div>
+        </div>
+        <div class="dock-col">
+      <h2 class="sub">FX-Director <small>Effekte dynamisch wechseln</small></h2>
+      <label class="chk big"><input type="checkbox" data-path="logo.fxAuto.enabled"> Akzent-Effekte automatisch wechseln</label>
+      <div class="ctl"><label>Wechsel alle <output data-out="logo.fxAuto.phrase" data-fmt="beats"></output></label>
+        <input type="range" data-path="logo.fxAuto.phrase" min="4" max="64" step="4"></div>
+      <div class="ctl"><label>Gleichzeitig aktiv (max.) <output data-out="logo.fxAuto.maxActive" data-fmt="int"></output></label>
+        <input type="range" data-path="logo.fxAuto.maxActive" min="1" max="4" step="1"></div>
+      <div class="hint">Wechselt auf Phrasen-Grenzen (immer auf einer Kick). Im Break: ruhige Effekte (Scanlines, Wackeln, Glow, Echo, Outline).
+        Beim Drop: sofort ein energiegeladenes Set (Strobe, RGB, Flip, Slice, Split …). Nur angehakte Effekte werden verwendet.
+        <b class="livefx">Leuchtend</b> = gerade aktiv.</div>
+
+      <h2 class="sub">Logo-Akzent-Effekte</h2>
+      <div class="effects">
+        <label class="chk" data-fx="bounce"><input type="checkbox" data-path="logo.bounce.on"> Elastic-Bounce</label>
+        <input type="range" data-path="logo.bounce.amount" min="0" max="1" step="0.01">
+        <label class="sublabel">↳ Federhärte</label>
+        <input type="range" data-path="logo.bounceSpeed" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="flash"><input type="checkbox" data-path="logo.flash.on"> Beat-Glow</label>
+        <input type="range" data-path="logo.flash.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="strobe"><input type="checkbox" data-path="logo.strobe.on"> Beat-Strobe</label>
+        <input type="range" data-path="logo.strobe.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="rgb"><input type="checkbox" data-path="logo.rgb.on"> RGB-Glitch</label>
+        <input type="range" data-path="logo.rgb.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="slice"><input type="checkbox" data-path="logo.slice.on"> Slice-Glitch</label>
+        <input type="range" data-path="logo.slice.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="pixel"><input type="checkbox" data-path="logo.pixel.on"> Pixel-Mosaik</label>
+        <input type="range" data-path="logo.pixel.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="shake"><input type="checkbox" data-path="logo.shake.on"> Beat-Shake</label>
+        <input type="range" data-path="logo.shake.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="split"><input type="checkbox" data-path="logo.split.on"> Twin-Split</label>
+        <input type="range" data-path="logo.split.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="outline"><input type="checkbox" data-path="logo.outline.on"> Neon-Outline</label>
+        <input type="range" data-path="logo.outline.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="echo"><input type="checkbox" data-path="logo.echo.on"> Echo / Ghost</label>
+        <input type="range" data-path="logo.echo.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="scan"><input type="checkbox" data-path="logo.scan.on"> Retro-Scanlines</label>
+        <input type="range" data-path="logo.scan.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="flip"><input type="checkbox" data-path="logo.flip.on"> 3D-Flip-Kick</label>
+        <input type="range" data-path="logo.flip.amount" min="0" max="1" step="0.01">
+        <label class="chk" data-fx="wobble"><input type="checkbox" data-path="logo.wobble.on"> Wackeln/Drehen</label>
+        <input type="range" data-path="logo.wobble.amount" min="0" max="1" step="0.01">
+      </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <aside id="pad" class="pad"></aside>
+  </div>
+
+  <script src="../shared/meta.js"></script>
+  <script src="../shared/textlogo.js"></script>
+  <script src="control.js"></script>
+</body>
+</html>

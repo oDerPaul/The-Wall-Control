@@ -1,0 +1,74 @@
+{
+  "name": "the-wall-control",
+  "productName": "The Wall Control",
+  "version": "1.0.1",
+  "description": "Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände (Window Capture für Resolume Arena)",
+  "main": "main.js",
+  "author": {
+    "name": "oDerPaul",
+    "url": "https://d3rp4ul.it"
+  },
+  "homepage": "https://github.com/oDerPaul/The-Wall-Control",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/oDerPaul/The-Wall-Control.git"
+  },
+  "license": "MIT",
+  "keywords": [
+    "led-wall",
+    "vj",
+    "visuals",
+    "audio-reactive",
+    "resolume",
+    "electron",
+    "club"
+  ],
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "it.d3rp4ul.thewallcontrol",
+    "productName": "The Wall Control",
+    "copyright": "Copyright © 2026 oDerPaul",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "build/icon.png",
+      "package.json",
+      "!**/The-Wall-Control-Data{,/**}",
+      "!**/settings.json*",
+      "!**/logos{,/**}",
+      "!**/videos{,/**}",
+      "!**/userdata{,/**}",
+      "!src/**/*.{png,jpg,jpeg,gif,bmp,webp,svg,ico,tif,tiff,mp4,webm,mov,avi,mkv}",
+      "!**/*.{log,bak,tmp}",
+      "!**/.env*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "portable": {
+      "artifactName": "The-Wall-Control-Portable.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}

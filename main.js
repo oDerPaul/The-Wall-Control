@@ -1,0 +1,412 @@
+// The Wall Control – Main-Prozess
+// © oDerPaul (https://github.com/oDerPaul · https://d3rp4ul.it) – MIT-Lizenz
+// Öffnet zwei Fenster (Output = Clean Feed für Resolume, Control = Bedienung),
+// leitet Einstellungen/Befehle zwischen ihnen weiter und speichert die Settings.
+
+const { app, BrowserWindow, ipcMain, dialog, screen, session, desktopCapturer, Menu, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+const META = require('./src/shared/meta.js');
+const DEFAULTS = require('./src/shared/defaults.js');
+
+// Output muss auch weiterlaufen, wenn es verdeckt / im Hintergrund ist (Resolume Window Capture!)
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+// Test-/Diagnose-Instanz mit eigenem Einstellungsordner (stört eine laufende Show-Instanz nicht)
+if (process.env.LEDWALL_USERDATA) app.setPath('userData', process.env.LEDWALL_USERDATA);
+
+// ---------------------------------------------------------------- Datenordner
+// Portable EXE: Einstellungen + Logos liegen neben der EXE („The-Wall-Control-Data“) → wandern mit (USB-Stick).
+// Sonst: %APPDATA%/The Wall Control. Test-Instanz: LEDWALL_USERDATA.
+function resolveDataDir() {
+  if (process.env.LEDWALL_USERDATA) return process.env.LEDWALL_USERDATA;
+  const pdir = process.env.PORTABLE_EXECUTABLE_DIR;
+  if (pdir) {
+    const d = path.join(pdir, 'The-Wall-Control-Data');
+    try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch (_) { /* schreibgeschützt → AppData */ }
+  }
+  return app.getPath('userData');
+}
+const DATA_DIR = resolveDataDir();
+const LOGO_DIR = path.join(DATA_DIR, 'logos');
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
+
+const OUTPUT_TITLE = 'The Wall Output';   // Fenstername für Resolume Window Capture
+const APP_ICON = path.join(__dirname, 'build', 'icon.png');
+let settings;
+let controlWin = null;
+let outputWin = null;
+let saveTimer = null;
+let boundsTimer = null;
+
+// ---------------------------------------------------------------- Settings
+const settingsFile = () => path.join(DATA_DIR, 'settings.json');
+
+// Logo-Datei in den Datenordner kopieren (Logos bleiben erhalten, auch wenn das Original verschoben wird)
+function storeLogo(src) {
+  try {
+    if (path.dirname(path.resolve(src)).toLowerCase() === path.resolve(LOGO_DIR).toLowerCase()) return src;
+    fs.mkdirSync(LOGO_DIR, { recursive: true });
+    const ext = path.extname(src), base = path.basename(src, ext).replace(/[^\w\-. ]+/g, '_').slice(0, 60) || 'logo';
+    let dst = path.join(LOGO_DIR, base + ext), n = 2;
+    while (fs.existsSync(dst)) {
+      if (fs.statSync(dst).size === fs.statSync(src).size) return dst;   // schon übernommen
+      dst = path.join(LOGO_DIR, `${base}-${n++}${ext}`);
+    }
+    fs.copyFileSync(src, dst);
+    return dst;
+  } catch (_) { return src; }
+}
+// gespeicherten Pfad auflösen (z. B. nach Umzug der portablen EXE auf einen anderen Laufwerksbuchstaben)
+function resolveLogoPath(p) {
+  if (p && fs.existsSync(p)) return p;
+  const alt = p && path.join(LOGO_DIR, path.basename(p));
+  return alt && fs.existsSync(alt) ? alt : null;
+}
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
+
+function deepMerge(base, over) {
+  if (!isObj(base) || !isObj(over)) return over === undefined ? base : over;
+  const out = { ...base };
+  for (const k of Object.keys(over)) {
+    out[k] = k in base ? deepMerge(base[k], over[k]) : over[k];
+  }
+  return out;
+}
+
+function loadSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+  } catch (_) { /* erste Ausführung */ }
+  const s = deepMerge(clone(DEFAULTS), saved);
+  // Favoritenliste an Preset-Anzahl anpassen
+  const n = META.PRESETS.length;
+  s.visual.favorites = Array.from({ length: n }, (_, i) =>
+    typeof s.visual.favorites[i] === 'boolean' ? s.visual.favorites[i] : true);
+  s.visual.preset = Math.min(Math.max(0, s.visual.preset | 0), n - 1);
+  if (!META.PALETTES.find((p) => p.id === s.palette)) s.palette = DEFAULTS.palette;
+  // Migration v1 → v2
+  if (s.visual.transition === 'fade') s.visual.transition = 'fadeblack';
+  if (!['cut', 'crossfade', 'fadeblack'].includes(s.visual.transition)) s.visual.transition = 'crossfade';
+  if (!Array.isArray(s.customColors.list) || !s.customColors.list.length) s.customColors = clone(DEFAULTS.customColors);
+  if (!Array.isArray(s.customColors.sets)) s.customColors.sets = [];
+  s.scenes = Array.from({ length: META.SCENE_SLOTS }, (_, i) => (Array.isArray(s.scenes) && s.scenes[i]) || null);
+  if (!Array.isArray(s.midi.mappings)) s.midi.mappings = [];
+  // Logos: nicht mehr vorhandene Dateien entfernen, URL neu berechnen
+  if (!Array.isArray(s.logo.groups) || !s.logo.groups.length) s.logo.groups = clone(DEFAULTS.logo.groups);
+  if (!s.logo.groups.some((g) => g.id === 'club')) s.logo.groups.unshift(clone(DEFAULTS.logo.groups[0]));
+  const groupIds = new Set(s.logo.groups.map((g) => g.id));
+  if (s.logo.activeGroup !== 'all' && !groupIds.has(s.logo.activeGroup)) s.logo.activeGroup = 'all';
+  const sel = s.logo.items[s.logo.selected];
+  const common = (it) => logoCommon(it, groupIds);
+  const isText = (it) => it && it.type === 'text' && it.id;
+  s.logo.items = (s.logo.items || [])
+    .map((it) => (isText(it) || !it ? it : { ...it, path: resolveLogoPath(it.path) }))
+    .filter((it) => isText(it) || (it && it.path))
+    .map((it) => (isText(it) ? it : { ...it, path: storeLogo(it.path) }))
+    .map((it) => (isText(it)
+      ? { type: 'text', id: it.id, name: it.name || it.text1 || 'Text-Logo', text1: String(it.text1 || ''), text2: String(it.text2 || ''),
+          font: it.font || 'impact', caps: it.caps !== false, spacing: +it.spacing || 0, color: it.color || '#ffffff', ...common(it) }
+      : { path: it.path, name: it.name || path.basename(it.path), url: pathToFileURL(it.path).href, ...common(it) }));
+  const same = (a, b) => (a.type === 'text' || b.type === 'text'
+    ? a.type === 'text' && b.type === 'text' && a.id === b.id
+    : a.path === b.path);
+  s.logo.selected = sel ? s.logo.items.findIndex((it) => same(it, sel)) : -1;
+  // Video-Clips
+  s.videos.items = (Array.isArray(s.videos.items) ? s.videos.items : [])
+    .filter((v) => v && v.path && fs.existsSync(v.path))
+    .map((v) => ({ path: v.path, name: v.name || path.basename(v.path), url: pathToFileURL(v.path).href, on: v.on !== false }));
+  if (!isObj(s.visual.presetCfg)) s.visual.presetCfg = {};
+  s.master.blackout = false; // nie im Blackout starten
+  return s;
+}
+
+// Einheitliche Logo-Felder (Rolle, Chroma-Key, eigene Effekte …) – auch für Altdaten
+const FX_KEYS = ['bounce', 'flash', 'strobe', 'rgb', 'echo', 'scan', 'flip', 'wobble', 'shake', 'pixel', 'slice', 'outline', 'split'];
+function logoCommon(it, groupIds) {
+  const clamp = (v, a, b, d) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d);
+  // Rolle: 'base' = immer in der Rotation, 'dj' = zuschaltbar (active)
+  const role = it.role === 'base' || it.role === 'dj' ? it.role : (it.fav !== false ? 'base' : 'dj');
+  const k = isObj(it.key) ? it.key : {};
+  const f = isObj(it.fx) ? it.fx : {};
+  return {
+    role,
+    active: typeof it.active === 'boolean' ? it.active : role === 'base' || it.fav !== false,
+    invert: !!it.invert,
+    scale: clamp(it.scale, 0.2, 2, 1),
+    group: groupIds && !groupIds.has(it.group) ? 'club' : (it.group || 'club'),
+    key: { on: !!k.on, color: /^#[0-9a-f]{6}$/i.test(k.color || '') ? k.color : '#000000', tol: clamp(k.tol, 0, 1, 0.25), soft: clamp(k.soft, 0, 1, 0.15) },
+    fx: {
+      custom: !!f.custom,
+      list: Array.isArray(f.list) ? f.list.filter((x) => FX_KEYS.includes(x)) : [],
+      boost: clamp(f.boost, 0.3, 2, 1),
+      intro: ['none', 'flash', 'rgb', 'bounce', 'flip', 'strobe', 'pixel'].includes(f.intro) ? f.intro : 'none',
+    },
+  };
+}
+
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 400);
+}
+
+function saveNow() {
+  try {
+    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+    fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+  } catch (e) {
+    console.error('Settings konnten nicht gespeichert werden:', e);
+  }
+}
+
+function setPath(obj, p, value) {
+  const keys = p.split('.');
+  let o = obj;
+  for (let i = 0; i < keys.length - 1; i++) {
+    if (!isObj(o[keys[i]])) o[keys[i]] = {};
+    o = o[keys[i]];
+  }
+  o[keys[keys.length - 1]] = value;
+}
+
+// ---------------------------------------------------------------- Fenster
+function createOutput() {
+  const b = settings.output.bounds;
+  const valid = b && screen.getAllDisplays().some((d) => {
+    const r = d.bounds;
+    return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
+  });
+  outputWin = new BrowserWindow({
+    title: OUTPUT_TITLE,
+    icon: APP_ICON,
+    ...(valid ? b : { width: 1280, height: 720 }),
+    minWidth: 64,
+    minHeight: 36,
+    frame: false,
+    backgroundColor: '#000000',
+    alwaysOnTop: !!settings.output.alwaysOnTop,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: false,
+      backgroundThrottling: false,
+    },
+  });
+  outputWin.setMenu(null);
+  outputWin.loadFile(path.join(__dirname, 'src/output/index.html'));
+  outputWin.on('page-title-updated', (e) => e.preventDefault());
+  const storeBounds = () => {
+    clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(() => {
+      if (outputWin && !outputWin.isDestroyed()) {
+        settings.output.bounds = outputWin.getBounds();
+        saveSoon();
+      }
+    }, 300);
+  };
+  outputWin.on('move', storeBounds);
+  outputWin.on('resize', storeBounds);
+  outputWin.on('closed', () => { outputWin = null; });
+  pipeConsole(outputWin, 'output');
+}
+
+function createControl() {
+  controlWin = new BrowserWindow({
+    title: 'The Wall Control',
+    icon: APP_ICON,
+    width: 1360,
+    height: 900,
+    minWidth: 900,
+    minHeight: 600,
+    backgroundColor: '#0d0f14',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: false,
+      backgroundThrottling: false,
+    },
+  });
+  controlWin.setMenu(null);
+  controlWin.loadFile(path.join(__dirname, 'src/control/index.html'));
+  controlWin.on('page-title-updated', (e) => e.preventDefault());
+  controlWin.on('closed', () => {
+    controlWin = null;
+    app.quit();
+  });
+  pipeConsole(controlWin, 'control');
+}
+
+function pipeConsole(win, tag) {
+  win.webContents.on('console-message', (e) => {
+    const lvl = e.level ?? '';
+    if (lvl === 'error' || lvl === 'warning' || lvl === 3 || lvl === 2) {
+      console.log(`[${tag}] ${e.message} (${e.sourceId}:${e.lineNumber})`);
+    }
+  });
+  win.webContents.on('render-process-gone', (_e, d) => console.log(`[${tag}] renderer gone:`, d.reason));
+}
+
+function sendTo(win, channel, ...args) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
+}
+
+// ---------------------------------------------------------------- IPC
+function setupIpc() {
+  ipcMain.handle('settings:get', () => settings);
+
+  ipcMain.on('settings:set', (e, p, value) => {
+    setPath(settings, p, value);
+    saveSoon();
+    if (p === 'output.alwaysOnTop' && outputWin) outputWin.setAlwaysOnTop(!!value, 'screen-saver');
+    for (const w of [outputWin, controlWin]) {
+      if (w && !w.isDestroyed() && w.webContents !== e.sender) w.webContents.send('settings:changed', p, value);
+    }
+  });
+
+  // Control → Output: Befehle (Tap, Next, Prev, Audio neu laden …)
+  ipcMain.on('cmd', (_e, name, arg) => sendTo(outputWin, 'cmd', name, arg));
+
+  // Output → Control: Pegel, FPS, Geräteliste …
+  ipcMain.on('status', (_e, data) => sendTo(controlWin, 'status', data));
+
+  ipcMain.handle('logo:pick', async () => {
+    const r = await dialog.showOpenDialog(controlWin, {
+      title: 'Logo(s) laden',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'] }],
+    });
+    if (r.canceled) return [];
+    return r.filePaths.map((orig) => {
+      const p = storeLogo(orig);
+      return { path: p, name: path.basename(orig), url: pathToFileURL(p).href, ...logoCommon({ role: 'dj', active: true }) };
+    });
+  });
+
+  ipcMain.handle('video:pick', async () => {
+    const r = await dialog.showOpenDialog(controlWin, {
+      title: 'Video-Clips laden',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Videos', extensions: ['mp4', 'webm', 'm4v', 'mov', 'ogv'] }],
+    });
+    if (r.canceled) return [];
+    return r.filePaths.map((p) => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href, on: true }));
+  });
+
+  ipcMain.handle('displays:get', () =>
+    screen.getAllDisplays().map((d, i) => ({
+      index: i,
+      id: d.id,
+      label: `Monitor ${i + 1} (${d.size.width}×${d.size.height}${d.id === screen.getPrimaryDisplay().id ? ', primär' : ''})`,
+      bounds: d.bounds,
+    })));
+
+  // Links aus dem About-Dialog im Standard-Browser öffnen (nur http/https)
+  const LINKS = ['https://github.com/oDerPaul', 'https://d3rp4ul.it', 'https://github.com/oDerPaul/The-Wall-Control'];
+  ipcMain.on('openUrl', (_e, url) => { if (LINKS.includes(String(url))) shell.openExternal(url); });
+  ipcMain.handle('app:info', () => ({ name: 'The Wall Control', version: app.getVersion(), dataDir: DATA_DIR, portable: !!process.env.PORTABLE_EXECUTABLE_DIR }));
+
+  ipcMain.on('win', (_e, action, arg) => {
+    if (action === 'controlFullscreen') {
+      if (controlWin) controlWin.setFullScreen(!controlWin.isFullScreen());
+      return;
+    }
+    if (action === 'show') {
+      if (!outputWin) createOutput();
+      outputWin.show();
+      outputWin.moveTop();
+      return;
+    }
+    if (!outputWin) return;
+    if (action === 'size') {
+      const b = outputWin.getBounds();
+      outputWin.setBounds({ x: b.x, y: b.y, width: arg.w | 0, height: arg.h | 0 });
+    } else if (action === 'display') {
+      const d = screen.getAllDisplays()[arg];
+      if (d) outputWin.setBounds(d.bounds);
+    } else if (action === 'center') {
+      outputWin.center();
+    }
+  });
+}
+
+// ---------------------------------------------------------------- Start
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
+  settings = loadSettings();
+
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'display-capture', 'audioCapture', 'midi', 'midiSysex'].includes(perm)));
+  ses.setPermissionCheckHandler(() => true);
+  // System-Sound (WASAPI-Loopback): getDisplayMedia ohne Picker beantworten
+  ses.setDisplayMediaRequestHandler((_req, cb) => {
+    desktopCapturer.getSources({ types: ['screen'] })
+      .then((sources) => cb({ video: sources[0], audio: 'loopback' }))
+      .catch(() => cb({}));
+  });
+
+  setupIpc();
+  createOutput();
+  createControl();
+
+  // Diagnose: LEDWALL_SHOT=<ordner> → nach einigen Sekunden Screenshots beider Fenster speichern und beenden
+  const shotDir = process.env.LEDWALL_SHOT;
+  if (shotDir) {
+    const shoot = async (tag) => {
+      for (const [n, w] of [['output', outputWin], ['control', controlWin]]) {
+        if (!w) continue;
+        const img = await w.webContents.capturePage();
+        fs.writeFileSync(path.join(shotDir, `${n}-${tag}.png`), img.toPNG());
+      }
+    };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    (async () => {
+      await wait(4000);
+      await shoot('a');
+      for (const y of [800, 1600, 2400]) {
+        await controlWin.webContents.executeJavaScript(`document.querySelector('main').scrollTop = ${y}`);
+        await wait(200);
+        const img = await controlWin.webContents.capturePage();
+        fs.writeFileSync(path.join(shotDir, `control-${y}.png`), img.toPNG());
+      }
+      if (process.env.LEDWALL_SCRIPT) {
+        await require(process.env.LEDWALL_SCRIPT)({ outputWin, controlWin, shotDir, wait, sendTo, fs, path });
+      }
+      if (process.env.LEDWALL_ALL) {
+        for (let i = 0; i < META.PRESETS.length; i++) {
+          sendTo(outputWin, 'settings:changed', 'visual.preset', i);
+          await wait(1500);
+          const img = await outputWin.webContents.capturePage();
+          fs.writeFileSync(path.join(shotDir, `preset-${i + 1}.png`), img.toPNG());
+        }
+      }
+      app.quit();
+    })();
+  }
+});
+
+app.on('second-instance', () => {
+  if (controlWin) {
+    if (controlWin.isMinimized()) controlWin.restore();
+    controlWin.focus();
+  }
+});
+
+app.on('before-quit', () => {
+  clearTimeout(saveTimer);
+  if (settings) saveNow();
+});
+
+app.on('window-all-closed', () => app.quit());

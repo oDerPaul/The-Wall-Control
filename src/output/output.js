@@ -1,0 +1,566 @@
+// Output-Fenster: Render-Loop, Übergänge, Compositing, Auto-Switch, Momentary-FX, Status an Control.
+
+(async function () {
+  const { PRESETS, PALETTES, GENRES } = window.META;
+  const S = await window.bridge.getSettings();
+
+  const canvas = document.getElementById('out');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const glowC = document.createElement('canvas');
+  const gctx = glowC.getContext('2d', { alpha: false });
+
+  const audio = new AudioEngine();
+  const logo = new LogoLayer();
+
+  let W = 0, H = 0;
+  let cur = null;        // aktive Ebene { idx, state, canvas, ctx }
+  let prev = null;       // ausblendende Ebene (Crossfade)
+  let trans = null;      // { mode:'cross'|'black', t, T, phase?, target?, hold? }
+  let autoT = 0, autoBeats = 0;
+  let logoAutoT = 0, logoAutoBeats = 0;
+  let blackoutEnv = S.master.blackout ? 1 : 0;
+  let fps = 0, fpsFrames = 0, fpsT = performance.now();
+  let lastStatus = 0;
+  let colors = ['#ffffff'];
+  const moms = new Map(); // Momentary-Aktionen: id → { type, arg }
+  let strobeStart = 0, strobeN = 0, lastStrobeCycle = -1;
+  let dropArmed = false;
+  let calmTime = 0;
+  let beatFlashEnv = 0, beatFlashHeld = false;
+  let lastSwitchAt = performance.now();   // Zeitpunkt des letzten Preset-Wechsels (manuell oder automatisch)
+  let lastCountedBeat = 0;
+  let autoState = { holdLeft: 0, paused: false };
+
+  // ------------------------------------------------------------ Helpers
+  function setPath(o, p, v) {
+    const ks = p.split('.');
+    let x = o;
+    for (let i = 0; i < ks.length - 1; i++) x = x[ks[i]] = x[ks[i]] || {};
+    x[ks[ks.length - 1]] = v;
+  }
+  const genre = () => GENRES.find((g) => g.id === S.audio.genre) || GENRES[0];
+
+  function makeLayer(idx) {
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const x = c.getContext('2d', { alpha: false });
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, W, H);
+    return { idx, state: PRESET_IMPL[PRESETS[idx].id].create(), canvas: c, ctx: x };
+  }
+
+  function resize() {
+    const sc = Math.min(1, Math.max(0.05, S.output.renderScale));
+    const dpr = window.devicePixelRatio || 1;
+    W = Math.max(16, Math.round(window.innerWidth * dpr * sc));
+    H = Math.max(9, Math.round(window.innerHeight * dpr * sc));
+    canvas.width = W;
+    canvas.height = H;
+    glowC.width = Math.max(4, W >> 2);
+    glowC.height = Math.max(4, H >> 2);
+    canvas.style.imageRendering = S.output.pixelated ? 'pixelated' : 'auto';
+    for (const L of [cur, prev]) {
+      if (!L) continue;
+      L.canvas.width = W; L.canvas.height = H;
+      L.ctx.fillStyle = '#000';
+      L.ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  // ------------------------------------------------------------ Preset-Wechsel / Übergänge
+  function selectPreset(i) {
+    i = Math.max(0, Math.min(PRESETS.length - 1, i | 0));
+    autoT = 0; autoBeats = 0;
+    lastSwitchAt = performance.now();
+    const V = S.visual;
+    const T = Math.max(0.05, V.transitionTime || 0.6);
+    if (V.transition === 'crossfade') {
+      if (cur && cur.idx === i && !trans) return;
+      prev = cur;
+      cur = makeLayer(i);
+      trans = { mode: 'cross', t: 0, T };
+    } else if (V.transition === 'fadeblack') {
+      if (trans && trans.mode === 'black' && trans.phase !== 'in') { trans.target = i; return; }
+      prev = null;
+      trans = { mode: 'black', phase: 'out', t: 0, T, hold: Math.max(0, V.transitionHold || 0), target: i, startFade: trans ? currentFade() : 1 };
+    } else {
+      prev = null; trans = null;
+      cur = makeLayer(i);
+    }
+  }
+
+  function currentFade() {
+    if (!trans || trans.mode !== 'black') return 1;
+    if (trans.phase === 'out') return Math.max(0, trans.startFade - trans.t / (trans.T / 2));
+    if (trans.phase === 'hold') return 0;
+    return Math.min(1, trans.t / (trans.T / 2));
+  }
+
+  function setAndSync(path, value) {
+    setPath(S, path, value);
+    window.bridge.set(path, value);
+  }
+
+  function nextAuto() {
+    // NUR aktivierte Presets (★). Keins aktiviert → kein automatischer Wechsel.
+    const pool = PRESETS.map((_, i) => i).filter((i) => S.visual.favorites[i] === true);
+    if (!pool.length) return;
+    const now = trans && trans.target !== undefined ? trans.target : cur.idx;
+    let next;
+    if (pool.length === 1) next = pool[0];
+    else if (S.auto.random) {
+      const others = pool.filter((i) => i !== now);
+      next = others[Math.floor(Math.random() * others.length)];
+    } else {
+      next = pool.find((i) => i > now);
+      if (next === undefined) next = pool[0];
+    }
+    setAndSync('visual.preset', next);
+    selectPreset(next);
+    if (S.auto.switchPalette && S.palette !== 'cycle') {
+      const others = autoPalettes().filter((p) => p.id !== S.palette);
+      if (others.length) setAndSync('palette', others[Math.floor(Math.random() * others.length)].id);
+    }
+  }
+
+  function stepPreset(dir) {
+    // blättert durch die aktivierten Presets (keins aktiviert → durch alle)
+    const n = PRESETS.length;
+    const base = trans && trans.target !== undefined ? trans.target : cur.idx;
+    let next = base;
+    for (let k = 0; k < n; k++) {
+      next = (next + dir + n) % n;
+      if (S.visual.favorites[next] === true || !S.visual.favorites.some((x) => x === true)) break;
+    }
+    setAndSync('visual.preset', next);
+    selectPreset(next);
+  }
+
+  // Rotation NUR: Basis-Logos + ausdrücklich zugeschaltete DJ-Logos. Gruppen-Filter gilt für beide.
+  function inRotation(it) {
+    if (!it) return false;
+    const g = S.logo.activeGroup || 'all';
+    const on = it.role === 'base' || (it.role === 'dj' && it.active === true);
+    return on && (g === 'all' || it.group === g);
+  }
+  function nextLogo() {
+    const items = S.logo.items;
+    if (!items.length) return;
+    const pool = items.map((_, i) => i).filter((i) => inRotation(items[i]));
+    if (!pool.length) {
+      // nichts in der Rotation → ein nicht freigegebenes Logo nicht stehen lassen
+      if (S.logo.selected >= 0 && !inRotation(items[S.logo.selected])) setAndSync('logo.selected', -1);
+      return;
+    }
+    let next = pool.find((i) => i > S.logo.selected);
+    if (next === undefined) next = pool[0];
+    if (next !== S.logo.selected) setAndSync('logo.selected', next);
+  }
+
+  // ------------------------------------------------------------ Farben
+  // Nur die gewählten Farben verwenden (keine additiven Mischfarben): eigene Farben + Einzelfarb-Paletten
+  const SOLO = new Set(['custom', 'red', 'green', 'blue', 'mono']);
+  const isExclusive = () => SOLO.has(S.palette);
+
+  // Paletten, die für automatische Farbwechsel freigegeben sind
+  function autoPalettes() {
+    const A = S.paletteAuto || {};
+    return PALETTES.filter((p) => p.id !== 'cycle' && A[p.id] === true);
+  }
+  const customColors = () => {
+    const on = (S.customColors.list || []).filter((c) => c.on).map((c) => c.hex);
+    return on.length ? on : ['#ffffff'];
+  };
+  let cycleIdx = 0, cycleBeats = 0;
+  function updateColors(t, a) {
+    if (S.palette === 'custom') { colors = customColors(); return; }
+    const p = PALETTES.find((x) => x.id === S.palette) || PALETTES[0];
+    if (p.colors) { colors = p.colors; return; }
+    // Auto-Color-Cycle: wechselt im Takt durch die freigegebenen Paletten (keine freigegeben → Farbrad)
+    const pool = autoPalettes();
+    if (pool.length) {
+      if (a.beat && ++cycleBeats >= Math.max(1, S.colorCycleBeats || 16)) { cycleBeats = 0; cycleIdx++; }
+      const q = pool[cycleIdx % pool.length];
+      colors = q.id === 'custom' ? customColors() : q.colors;
+      return;
+    }
+    const h = (t * 18 + a.beatCount * 9) % 360;
+    colors = [`hsl(${h},100%,50%)`, `hsl(${(h + 180) % 360},100%,50%)`, `hsl(${(h + 60) % 360},100%,50%)`];
+  }
+
+  async function sendDevices() {
+    let list = [];
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      list = devs.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications')
+        .map((d) => ({ id: d.deviceId, label: d.label || 'Audio-Eingang' }));
+    } catch (_) { /* ignore */ }
+    window.bridge.status({ kind: 'devices', list });
+  }
+
+  // ------------------------------------------------------------ IPC
+  window.bridge.onSettings((p, v) => {
+    setPath(S, p, v);
+    if (p === 'audio.deviceId') audio.start(v).then(sendDevices);
+    else if (p.startsWith('output.renderScale') || p.startsWith('output.pixelated')) resize();
+    else if (p === 'visual.preset') selectPreset(v);
+    else if (p === 'master.blackout' && v) moms.clear();   // Blackout = Not-Aus für alle Flashes
+    else if (p.startsWith('videos')) VideoBank.sync();
+    else if (p === 'auto.enabled' || p === 'auto.mode') { autoT = 0; autoBeats = 0; }
+    else if (p.startsWith('logo.auto') || p === 'logo.selected') { logoAutoT = 0; logoAutoBeats = 0; }
+    // Logo aus der Rotation genommen, während es läuft → bei aktivem Auto-Wechsel sofort weiter
+    if ((p === 'logo.items' || p === 'logo.activeGroup') && S.logo.auto.enabled && S.logo.selected >= 0 && !inRotation(S.logo.items[S.logo.selected])) nextLogo();
+  });
+
+  window.bridge.onCmd((name, arg) => {
+    if (name === 'tap') audio.tap();
+    else if (name === 'next') stepPreset(1);
+    else if (name === 'prev') stepPreset(-1);
+    else if (name === 'reloadAudio') audio.start(S.audio.deviceId).then(sendDevices);
+    else if (name === 'devices') sendDevices();
+    else if (name === 'autoNow') nextAuto();
+    else if (name === 'logoNext') nextLogo();
+    else if (name === 'mom' && arg) {
+      if (arg.on) {
+        const isStrobe = (ty) => ty === 'strobe' || ty === 'strobeWhite' || ty === 'strobeColor';
+        if (isStrobe(arg.type) && ![...moms.values()].some((m) => isStrobe(m.type))) {
+          strobeStart = performance.now(); lastStrobeCycle = -1;
+        }
+        moms.delete(arg.id);
+        const t = performance.now();
+        moms.set(arg.id, { type: arg.type, arg: arg.arg, since: t, seen: t });
+      } else {
+        moms.delete(arg.id);
+      }
+    } else if (name === 'momAlive' && Array.isArray(arg)) {
+      // Herzschlag vom Control-Fenster: alles, was dort nicht mehr gehalten wird, sofort aus
+      const t = performance.now(), alive = new Set(arg);
+      for (const [id, m] of moms) { if (alive.has(id)) m.seen = t; else moms.delete(id); }
+    } else if (name === 'momReset') moms.clear();
+  });
+
+  navigator.mediaDevices.addEventListener('devicechange', sendDevices);
+  window.addEventListener('resize', resize);
+
+  // ------------------------------------------------------------ Video-Clips (eigene Dateien, stumm, Endlosschleife)
+  const VideoBank = {
+    el: null, idx: -1, url: '',
+    list() { return (S.videos && S.videos.items || []).filter((v) => v.on !== false); },
+    current() { return this.el && this.url ? this.el : null; },
+    switchBeats() { return (S.videos && S.videos.switchBeats) | 0; },
+    fit() { return (S.videos && S.videos.fit) || 'cover'; },
+    next() {
+      const l = this.list();
+      if (!l.length) { this.stop(); return; }
+      this.idx = l.length === 1 ? 0 : (this.idx + 1 + Math.floor(Math.random() * (l.length - 1))) % l.length;
+      this.play(l[this.idx].url);
+    },
+    play(url) {
+      if (!this.el) {
+        this.el = document.createElement('video');
+        Object.assign(this.el, { muted: true, loop: true, playsInline: true, preload: 'auto' });
+      }
+      if (this.url === url) return;
+      this.url = url;
+      this.el.src = url;
+      this.el.play().catch(() => {});
+    },
+    stop() { if (this.el) { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } this.url = ''; },
+    sync() { if (!this.list().some((v) => v.url === this.url)) { this.url && this.stop(); if (cur && PRESETS[cur.idx].id === 'video') this.next(); } },
+    tick() { // nur abspielen, solange das Video-Preset sichtbar ist (spart CPU)
+      const vis = (cur && PRESETS[cur.idx].id === 'video') || (prev && PRESETS[prev.idx].id === 'video');
+      if (!this.el || !this.url) return;
+      if (vis && this.el.paused) this.el.play().catch(() => {});
+      else if (!vis && !this.el.paused) this.el.pause();
+    },
+  };
+  window.VideoBank = VideoBank;
+
+  // ------------------------------------------------------------ Start
+  resize();
+  cur = makeLayer(S.visual.preset);
+  await audio.start(S.audio.deviceId);
+  sendDevices();
+
+  const R = { audio, pal: (i) => colors[((i % colors.length) + colors.length) % colors.length] };
+  let last = performance.now();
+
+  // Effektive Regler eines Presets: globale Werte, überschrieben durch eigene Preset-Werte
+  const CFG_KEYS = ['density', 'thickness', 'speed', 'trails', 'glow', 'p1'];
+  function presetVals(idx) {
+    const V = S.visual;
+    const o = (V.presetCfg && V.presetCfg[PRESETS[idx].id]) || {};
+    const r = {};
+    for (const k of CFG_KEYS) r[k] = Number.isFinite(o[k]) ? o[k] : (k === 'p1' ? 0.5 : V[k]);
+    return r;
+  }
+
+  function renderLayer(L, base, calm) {
+    const c = L.ctx;
+    const P = presetVals(L.idx);
+    const Smin = Math.min(W, H);
+    R.density = P.density;
+    R.p1 = P.p1;
+    R.th = Math.max(1, Smin * (0.004 + P.thickness * 0.03));
+    R.speed = P.speed * (1 - 0.6 * calm * S.audio.breakDim);
+    const trailsEff = P.trails + (0.8 - P.trails) * Math.max(0, calm * S.audio.breakDim * 0.6);
+    const decay = trailsEff <= 0.001 ? 1 : 1 - trailsEff * 0.85;
+    const decayA = 1 - Math.pow(1 - decay, base.dt * 60);
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+    c.fillStyle = `rgba(0,0,0,${decayA})`;
+    c.fillRect(0, 0, W, H);
+    R.ctx = c;
+    c.save();
+    try {
+      PRESET_IMPL[PRESETS[L.idx].id].draw(R, L.state);
+    } catch (e) {
+      console.error('Preset-Fehler', PRESETS[L.idx].id, e);
+    }
+    c.restore();
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const cap = S.output.fpsCap | 0;
+    const elapsed = now - last;
+    if (cap > 0) {
+      const iv = 1000 / cap;
+      if (elapsed < iv - 2) return;
+      last = now - Math.min(elapsed >= iv ? elapsed % iv : 0, iv * 0.5);
+    } else {
+      last = now;
+    }
+    const dt = Math.min(0.1, Math.max(0.001, elapsed / 1000));
+    const t = now / 1000;
+
+    fpsFrames++;
+    if (now - fpsT >= 1000) { fps = Math.round(fpsFrames * 1000 / (now - fpsT)); fpsFrames = 0; fpsT = now; }
+
+    VideoBank.tick();
+    audio.bpmRange = genre().bpm;
+    const a = audio.update(dt, now, S.audio);
+    updateColors(t, a);
+    const calm = a.calm;
+
+    // ---- Auto-Switch mit harter Mindest-Haltezeit, Übergangs-Sperre, Beat-Entprellung, Break-Pause
+    const minHold = Math.max(0, S.auto.minHold ?? 15);
+    const holdLeft = Math.max(0, minHold - (now - lastSwitchAt) / 1000);
+    const breakPause = S.auto.pauseOnBreak !== false && calm > 0.5;
+    const canSwitch = S.auto.enabled && !trans && holdLeft <= 0;   // ← einzige Stelle, die Auto-Wechsel erlaubt
+
+    // Drop erst „scharf“, wenn der Break wirklich ≥ 2 s anhielt (kein Flattern bei vereinzelten Kicks)
+    calmTime = calm > 0.5 ? calmTime + dt : 0;
+    if (calmTime >= 2) dropArmed = true;
+    if (dropArmed && calm < 0.1) {
+      dropArmed = false;
+      if (canSwitch && S.auto.onDrop) nextAuto();
+    }
+
+    let autoProgress = 0;
+    if (S.auto.enabled && !trans && !breakPause) {
+      autoT += dt;
+      // nur echte, entprellte Kicks zählen (≥ 280 ms Abstand, Mindestpegel)
+      if (a.beat && a.bass > 0.25 && now - lastCountedBeat >= 280) { autoBeats++; lastCountedBeat = now; }
+      if (S.auto.mode === 'beats') {
+        autoProgress = autoBeats / Math.max(1, S.auto.beats);
+        if (autoBeats >= S.auto.beats && canSwitch) nextAuto();
+      } else {
+        const iv = Math.max(S.auto.seconds, minHold);
+        autoProgress = autoT / Math.max(1, iv);
+        if (autoT >= iv && canSwitch && (a.beat || autoT >= iv + 2)) nextAuto();
+      }
+    }
+    if (S.auto.enabled && holdLeft > 0) autoProgress = Math.min(autoProgress, 1 - holdLeft / Math.max(1, minHold));
+    autoState = { holdLeft, paused: breakPause, inTrans: !!trans };
+    // Auto-Logo-Wechsel
+    let logoProgress = 0;
+    const LA = S.logo.auto;
+    if (LA && LA.enabled && S.logo.items.length) {
+      logoAutoT += dt;
+      if (a.beat) logoAutoBeats++;
+      if (LA.mode === 'beats') {
+        logoProgress = logoAutoBeats / Math.max(1, LA.beats);
+        if (logoAutoBeats >= LA.beats) { logoAutoBeats = 0; logoAutoT = 0; nextLogo(); }
+      } else {
+        logoProgress = logoAutoT / Math.max(1, LA.seconds);
+        if (logoAutoT >= LA.seconds && (a.beat || logoAutoT >= LA.seconds + 2)) { logoAutoBeats = 0; logoAutoT = 0; nextLogo(); }
+      }
+    }
+
+    // Übergänge
+    let fade = 1, crossP = 1;
+    if (trans) {
+      trans.t += dt;
+      if (trans.mode === 'cross') {
+        crossP = Math.min(1, trans.t / trans.T);
+        if (crossP >= 1) { trans = null; prev = null; }
+      } else {
+        const half = trans.T / 2;
+        if (trans.phase === 'out' && trans.t >= half * trans.startFade) { trans.phase = 'hold'; trans.t = 0; }
+        if (trans.phase === 'hold' && trans.t >= trans.hold) { cur = makeLayer(trans.target); trans.phase = 'in'; trans.t = 0; }
+        fade = currentFade();
+        if (trans.phase === 'in' && trans.t >= half) { trans = null; fade = 1; }
+      }
+    }
+
+    // Sicherheitsnetz gegen „klebende“ Flashes: ohne Herzschlag (1,5 s) bzw. nach 60 s Dauer-Halten automatisch aus.
+    // Eingerastete Pads (latch-…) sind gewollt dauerhaft und nur vom Herzschlag abhängig.
+    for (const [id, m] of moms) {
+      if (now - m.seen > 1500 || (!id.startsWith('latch-') && now - m.since > 60000)) moms.delete(id);
+    }
+    // Momentary-Zustände
+    // strobeMode: 'setting' (Einstellung fx.strobeColor) | 'white' | 'color'
+    let momStrobe = false, strobeMode = 'setting', momBlack = false, momLogo = null, momBeatFlash = false, momRgb = false;
+    for (const m of moms.values()) {
+      if (m.type === 'strobe') { momStrobe = true; }
+      else if (m.type === 'strobeWhite') { momStrobe = true; strobeMode = 'white'; }
+      else if (m.type === 'strobeColor') { momStrobe = true; strobeMode = 'color'; }
+      else if (m.type === 'blackoutFlash') momBlack = true;
+      else if (m.type === 'beatFlash') momBeatFlash = true;
+      else if (m.type === 'rgbBurst') momRgb = true;
+      else if (m.type === 'flashLogo' && S.logo.items[m.arg]) momLogo = S.logo.items[m.arg];
+    }
+    if (momBeatFlash) {
+      if (!beatFlashHeld) beatFlashEnv = 1;          // sofortiger Blitz beim Drücken
+      else if (a.beat) beatFlashEnv = 1;              // danach auf jeder Kick
+    }
+    beatFlashHeld = momBeatFlash;
+    beatFlashEnv *= Math.exp(-dt / 0.07);
+    logo.forceRgb = momRgb;
+
+    logo.update(S.logo, a, t, dt, now, S.audio.snareWeight);
+
+    // Blackout-Hüllkurve
+    const bTarget = S.master.blackout ? 1 : 0;
+    blackoutEnv += (bTarget - blackoutEnv) * (1 - Math.exp(-dt / 0.05));
+    if (blackoutEnv > 0.995 || momBlack) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+      sendStatus(now, a, autoProgress, logoProgress);
+      return;
+    }
+
+    // --- Szene(n) rendern. Im Break: langsamer, längeres Nachleuchten, sanftes „Atmen“.
+    const V = S.visual;
+    const breath = 0.5 + 0.5 * Math.sin(t * 1.3);
+    const aView = calm > 0.01
+      ? { ...a, bass: Math.max(a.bass, calm * 0.22 * breath), level: Math.max(a.level, calm * 0.15 * breath) }
+      : a;
+    const Smin = Math.min(W, H);
+    Object.assign(R, {
+      W, H, S: Smin, cx: W / 2, cy: H / 2, t, dt, a: aView,
+      palN: colors.length,
+      exclusive: isExclusive(),
+      mirror: V.mirror,
+    });
+    if (prev) renderLayer(prev, R, calm);
+    renderLayer(cur, R, calm);
+    const glowV = presetVals(cur.idx).glow;
+
+    // --- Composite
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = false;
+    const bgB = Math.max(0, Math.min(1, S.master.bgBrightness ?? 1));
+    const sceneA = bgB * fade * (1 - calm * S.audio.breakDim * 0.5 * (1 - 0.3 * breath));
+    if (prev) {
+      ctx.globalAlpha = sceneA * (1 - crossP);
+      ctx.drawImage(prev.canvas, 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = sceneA * crossP;
+      ctx.drawImage(cur.canvas, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+    } else {
+      ctx.globalAlpha = sceneA;
+      ctx.drawImage(cur.canvas, 0, 0);
+    }
+    if (glowV > 0.001) {
+      gctx.globalCompositeOperation = 'copy';
+      gctx.filter = 'blur(1.5px)';
+      gctx.drawImage(canvas, 0, 0, glowC.width, glowC.height);
+      gctx.filter = 'none';
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = Math.min(1, glowV * 1.2);   // Glow stammt aus der (bereits gedimmten) Szene
+      ctx.drawImage(glowC, 0, 0, W, H);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    const flashColor = isExclusive() ? colors[0] : '#ffffff';
+    logo.draw(ctx, W, H, a, t, S.logo, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), S.master.logoBrightness ?? 1);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // --- Full-Strobe (Momentary)
+    if (momStrobe) {
+      const rate = Math.max(1, S.fx.strobeRate || 12);
+      const ph = ((now - strobeStart) / 1000) * rate;
+      const cycle = Math.floor(ph);
+      if (cycle !== lastStrobeCycle) { lastStrobeCycle = cycle; strobeN++; }
+      if (ph - cycle < 0.5) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        const useColor = strobeMode === 'color' || (strobeMode === 'setting' && S.fx.strobeColor === 'palette');
+        ctx.fillStyle = useColor ? R.pal(strobeN)
+          : strobeMode === 'white' ? '#ffffff' : (S.palette === 'custom' ? colors[0] : '#ffffff');
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+    // --- Beat-Flash (Momentary): kurzer Vollflächen-Blitz auf jeder Kick in der aktuellen Farbe
+    if (beatFlashEnv > 0.02) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = Math.min(1, beatFlashEnv);
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, W, H);
+    }
+    // --- RGB-Glitch-Burst (Momentary): Störstreifen über der ganzen Wand
+    if (momRgb) {
+      ctx.globalCompositeOperation = isExclusive() ? 'source-over' : 'lighter';
+      for (let i = 0; i < 4; i++) {
+        ctx.globalAlpha = 0.6 + Math.random() * 0.4;
+        ctx.fillStyle = R.pal(i);
+        const h = Math.max(1, R.th * (0.5 + Math.random() * 2.5));
+        const x0 = Math.random() * W * 0.5;
+        ctx.fillRect(x0, Math.random() * H, W * (0.2 + Math.random() * 0.8), h);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // --- Master-Helligkeit & Blackout
+    const dim = 1 - Math.max(0, Math.min(1, S.master.brightness)) * (1 - blackoutEnv);
+    if (dim > 0.001) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = `rgba(0,0,0,${dim})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    sendStatus(now, a, autoProgress, logoProgress);
+  }
+
+  function sendStatus(now, a, autoProgress, logoProgress) {
+    if (now - lastStatus < 66) return;
+    lastStatus = now;
+    window.bridge.status({
+      kind: 'status',
+      bass: a.bass, mid: a.mid, high: a.high,
+      beatEnv: a.beatEnv, snareEnv: a.snareEnv, bpm: a.bpm, calm: a.calm,
+      beatCount: a.beatCount,
+      fps, preset: trans && trans.target !== undefined ? trans.target : cur.idx, res: `${W}×${H}`,
+      audioState: audio.state, audioError: audio.error, audioLabel: audio.label,
+      colors, autoProgress: Math.min(1, autoProgress), logoProgress: Math.min(1, logoProgress),
+      logoError: logo.error,
+      logoFx: logo.activeFx(S.logo),
+      moms: [...moms.keys()],          // echter Zustand der Flashes → Pads im Control spiegeln ihn
+      autoHold: autoState.holdLeft, autoPaused: autoState.paused, autoInTrans: autoState.inTrans,
+    });
+  }
+
+  requestAnimationFrame(frame);
+})();

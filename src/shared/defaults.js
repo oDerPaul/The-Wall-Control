@@ -1,0 +1,143 @@
+const META = require('./meta.js');
+
+module.exports = {
+  audio: {
+    deviceId: '__loopback__', // '__loopback__' = Windows System-Sound, '__none__' = aus, sonst Geräte-ID
+    gain: 0,                  // Empfindlichkeit in dB (-24 … +24)
+    autoGain: true,
+    beatThreshold: 1.6,       // Bass-Energie-Verhältnis für Beat-Erkennung
+    snareThreshold: 1.75,     // Mitten-Energie-Verhältnis für Snare-Erkennung
+    attack: 0.7,              // 0 = weich, 1 = sofort
+    smoothing: 0.5,           // Decay Mitten/Höhen (höher = länger)
+    bassRelease: 0.5,         // Decay Bass (höher = träges Sub-Pulsieren)
+    beatDecay: 160,           // Dauer Beat-Hüllkurve in ms (kürzer = schärfere Blitze)
+    minBeatMs: 220,           // Mindestabstand zwischen zwei Kicks
+    snareWeight: 0.3,         // wie stark Snares Logo-/Flash-Effekte auslösen
+    genre: 'universal',
+    breakDetect: true,        // ruhige Phasen erkennen → Ambient-/Flow-Modus
+    breakDim: 0.6,            // wie stark im Break abgedunkelt/verlangsamt wird
+    testBeat: false,          // interner 128-BPM-Testbeat
+  },
+  visual: {
+    // Start-Visual bei der ersten Ausführung: „Beat-Blitze“
+    preset: Math.max(0, META.PRESETS.findIndex((p) => p.id === 'strobe')),
+    favorites: META.PRESETS.map(() => true),
+    density: 0.5,
+    thickness: 0.5,
+    speed: 0.5,
+    trails: 0.3,
+    glow: 0.35,
+    mirror: true,
+    transition: 'crossfade',  // 'cut' | 'crossfade' | 'fadeblack'
+    transitionTime: 0.6,      // Sekunden
+    transitionHold: 0.3,      // Schwarz-Pause bei fadeblack (Sekunden)
+    presetCfg: {},            // eigene Werte je Preset: { [presetId]: { density, thickness, speed, trails, glow, p1 } }
+  },
+  videos: {
+    items: [],                // [{ path, name, url, on }]
+    switchBeats: 32,          // Clip-Wechsel alle N Beats (0 = nie)
+    fit: 'cover',             // 'cover' (füllend) | 'contain' (ganz sichtbar)
+  },
+  auto: {
+    enabled: false,
+    mode: 'time',   // 'time' | 'beats'
+    seconds: 20,
+    beats: 32,
+    random: true,
+    switchPalette: false,
+    onDrop: true,   // nach einem Break beim Drop sofort wechseln
+    minHold: 15,    // harte Mindest-Haltezeit seit dem letzten Wechsel (Sekunden)
+    pauseOnBreak: true, // in ruhigen Phasen nicht wechseln
+  },
+  palette: 'cyber',
+  // Paletten für automatische Farbwechsel („Auto-Color-Cycle“ und „Palette mitwechseln“): id → true/false
+  paletteAuto: Object.fromEntries(META.PALETTES.filter((p) => p.id !== 'cycle').map((p) => [p.id, p.id !== 'custom'])),
+  colorCycleBeats: 16,      // Auto-Color-Cycle: Palettenwechsel alle N Beats
+  customColors: {
+    // Eingebaute Kacheln + vom Nutzer hinzugefügte Hex-Farben
+    list: META.BASE_COLORS.map((c) => ({ hex: c.hex, name: c.name, on: c.hex === '#ff0000' || c.hex === '#0000ff', builtin: true })),
+    sets: [],       // gespeicherte Farb-Sets [{ id, name, colors: ['#ff0000', …] }]
+  },
+  ui: {
+    pad: {          // Touch-Quick-Pad-Sidebar
+      open: true,
+      width: 380,
+      blocks: { flashes: true, latch: true, colors: true, scenes: true, presets: true },
+    },
+    collapsed: {},  // eingeklappte Bereiche im Control-Fenster: { [bereich]: true }
+  },
+  logo: {
+    // [{ path|type:'text', name, url, role:'base'|'dj', active, invert, scale, group,
+    //    key:{ on, color, tol, soft }, fx:{ custom, list, boost, intro } }]
+    // Werkseinstellung: nur ein Text-Logo „The Wall Control“ als aktives Basis-Logo (keine Bild-Logos)
+    items: [{
+      type: 'text', id: 'default-twc', name: 'The Wall Control',
+      text1: 'The Wall Control', text2: '', font: 'impact', caps: true, spacing: 0.05, color: '#ffffff',
+      role: 'base', active: true, invert: false, scale: 1, group: 'club',
+      key: { on: false, color: '#000000', tol: 0.25, soft: 0.15 },
+      fx: { custom: false, list: [], boost: 1, intro: 'none' },
+    }],
+    selected: 0,    // -1 = kein Logo
+    groups: [{ id: 'club', name: 'Club/Standard' }],
+    activeGroup: 'all', // 'all' oder Gruppen-ID – Auto-Logo-Wechsel nur innerhalb dieser Gruppe
+    lumaKey: false, // Schwarz → transparent (für JPG-Logos auf schwarzem Grund)
+    size: 0.45,
+    x: 0,
+    y: 0,
+    opacity: 1,
+    // Basis-Effekte (laufen dauerhaft, wenn angehakt)
+    pump:   { on: true,  amount: 0.5 },
+    tint:   { on: false, amount: 0.7 },
+    cutout: { on: true,  amount: 0.8 },
+    // Akzent-Effekte (werden vom FX-Director rotiert, wenn aktiv)
+    bounce:  { on: true,  amount: 0.5 },
+    flash:   { on: true,  amount: 0.6 },
+    strobe:  { on: true,  amount: 0.7 },
+    rgb:     { on: true,  amount: 0.6 },
+    echo:    { on: true,  amount: 0.5 },
+    scan:    { on: true,  amount: 0.45 },
+    flip:    { on: true,  amount: 0.5 },
+    wobble:  { on: true,  amount: 0.4 },
+    shake:   { on: true,  amount: 0.5 },
+    pixel:   { on: true,  amount: 0.5 },
+    slice:   { on: true,  amount: 0.6 },
+    outline: { on: true,  amount: 0.6 },
+    split:   { on: true,  amount: 0.6 },
+    fxAuto: {
+      enabled: true,  // Effekte dynamisch wechseln statt alle gleichzeitig
+      phrase: 16,     // Wechsel alle N Beats (immer auf einer Kick)
+      maxActive: 2,   // gleichzeitig aktive Akzent-Effekte
+    },
+    auto: {
+      enabled: false,
+      mode: 'time',   // 'time' | 'beats'
+      seconds: 30,
+      beats: 64,
+    },
+    bounceSpeed: 0.5, // Federhärte des Elastic-Bounce (höher = schneller/knackiger)
+    fadeTime: 0.3,    // Logo-Wechsel: Aus-/Einblendzeit
+    hold: 0.2,        // Logo-Wechsel: Pause dazwischen
+  },
+  fx: {
+    strobeRate: 12,         // Hz für Full-Strobe
+    strobeColor: 'white',   // 'white' | 'palette'
+  },
+  midi: {
+    input: 'all',     // 'all' oder Geräte-ID
+    mappings: [],     // [{ id, action, arg, trigger: { kind:'note'|'cc', ch, num } }]
+  },
+  scenes: Array.from({ length: META.SCENE_SLOTS }, () => null),
+  master: {
+    brightness: 0.85,       // Gesamtausgabe
+    bgBrightness: 1,        // nur Visual-Hintergrund
+    logoBrightness: 1,      // nur Logo
+    blackout: false,
+  },
+  output: {
+    renderScale: 0.5,
+    pixelated: true,
+    fpsCap: 60,
+    alwaysOnTop: false,
+    bounds: null,   // { x, y, width, height }
+  },
+};

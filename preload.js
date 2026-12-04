@@ -1,0 +1,20 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('bridge', {
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  set: (path, value) => ipcRenderer.send('settings:set', path, value),
+  onSettings: (fn) => ipcRenderer.on('settings:changed', (_e, p, v) => fn(p, v)),
+
+  cmd: (name, arg) => ipcRenderer.send('cmd', name, arg),
+  onCmd: (fn) => ipcRenderer.on('cmd', (_e, n, a) => fn(n, a)),
+
+  status: (data) => ipcRenderer.send('status', data),
+  onStatus: (fn) => ipcRenderer.on('status', (_e, d) => fn(d)),
+
+  pickLogos: () => ipcRenderer.invoke('logo:pick'),
+  pickVideos: () => ipcRenderer.invoke('video:pick'),
+  appInfo: () => ipcRenderer.invoke('app:info'),
+  openUrl: (url) => ipcRenderer.send('openUrl', url),
+  getDisplays: () => ipcRenderer.invoke('displays:get'),
+  win: (action, arg) => ipcRenderer.send('win', action, arg),
+});

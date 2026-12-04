@@ -1,0 +1,50 @@
+# Abhängigkeiten & Build
+node_modules/
+dist/
+out/
+*.blockmap
+builder-debug.yml
+builder-effective-config.yaml
+
+# Lokale Nutzerdaten (Einstellungen, eigene Logos, Clips)
+The-Wall-Control-Data/
+settings.json
+settings.json.*
+logos/
+videos/
+*.mp4
+*.webm
+*.mov
+
+# System / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log
+npm-debug.log*
+
+# Niemals private Daten committen (Logos, Einstellungen, Test-Instanzen)
+**/The-Wall-Control-Data/
+**/settings.json
+**/settings.json.*
+**/logos/
+**/videos/
+userdata/
+test-data/
+*.bak
+*.tmp
+.env
+.env.*
+# Bilder nur an den freigegebenen Stellen (Icon + README-Screenshots)
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.webp
+*.svg
+!build/icon.png
+!docs/icon.png
+!docs/screenshots/*.png
