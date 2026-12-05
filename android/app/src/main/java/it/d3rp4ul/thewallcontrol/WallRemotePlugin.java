@@ -12,13 +12,14 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-import org.nanohttpd.protocols.http.IHTTPSession;
-import org.nanohttpd.protocols.http.response.Response;
-import org.nanohttpd.protocols.http.response.Status;
-import org.nanohttpd.protocols.websockets.CloseCode;
-import org.nanohttpd.protocols.websockets.NanoWSD;
-import org.nanohttpd.protocols.websockets.WebSocket;
-import org.nanohttpd.protocols.websockets.WebSocketFrame;
+// NanoHTTPD 2.3.1 (Maven Central) – Paketnamen fi.iki.elonen
+import fi.iki.elonen.NanoHTTPD.IHTTPSession;
+import fi.iki.elonen.NanoHTTPD.Response;
+import fi.iki.elonen.NanoHTTPD.Response.Status;
+import fi.iki.elonen.NanoWSD;
+import fi.iki.elonen.NanoWSD.WebSocket;
+import fi.iki.elonen.NanoWSD.WebSocketFrame;
+import fi.iki.elonen.NanoWSD.WebSocketFrame.CloseCode;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -167,21 +168,21 @@ public class WallRemotePlugin extends Plugin {
         protected Response serveHttp(IHTTPSession session) {
             String uri = session.getUri();
             if (uri == null || uri.equals("/") || uri.isEmpty()) {
-                Response r = Response.newFixedLengthResponse(Status.TEMPORARY_REDIRECT, "text/plain", "");
+                Response r = newFixedLengthResponse(Status.TEMPORARY_REDIRECT, "text/plain", "");
                 r.addHeader("Location", "/control/index.html");
                 return r;
             }
             // nur die Control-Oberfläche ausliefern, keine Pfad-Tricks
             if (uri.contains("..") || !(uri.startsWith("/control/") || uri.startsWith("/shared/"))) {
-                return Response.newFixedLengthResponse(Status.NOT_FOUND, "text/plain", "Not found");
+                return newFixedLengthResponse(Status.NOT_FOUND, "text/plain", "Not found");
             }
             try {
                 InputStream in = getContext().getAssets().open("public" + uri);
-                Response r = Response.newChunkedResponse(Status.OK, mime(uri), in);
+                Response r = newChunkedResponse(Status.OK, mime(uri), in);
                 r.addHeader("Cache-Control", "no-cache");
                 return r;
             } catch (IOException e) {
-                return Response.newFixedLengthResponse(Status.NOT_FOUND, "text/plain", "Not found");
+                return newFixedLengthResponse(Status.NOT_FOUND, "text/plain", "Not found");
             }
         }
     }

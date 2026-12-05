@@ -22,5 +22,5 @@
 
 # The Wall Control
 -keep class it.d3rp4ul.thewallcontrol.** { *; }
--keep class org.nanohttpd.** { *; }
--dontwarn org.nanohttpd.**
+-keep class fi.iki.elonen.** { *; }
+-dontwarn fi.iki.elonen.**
