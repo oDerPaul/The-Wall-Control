@@ -1,0 +1,63 @@
+# Changelog
+
+Alle nennenswerten Änderungen an **The Wall Control**. Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
+die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
+
+## [1.1.0] – 2026-12-05
+
+Neue Plattformen: **Linux** und **Android / Android TV / Fire TV**. Die Windows-Version funktioniert unverändert.
+
+### Neu – Linux
+- **AppImage** für x64 und arm64 (z. B. Raspberry Pi 4/5 mit 64-Bit-OS).
+- **System-Sound** über PulseAudio/PipeWire: die „Monitor of …“-Quelle wird automatisch gewählt.
+- Einstellungen und Logos liegen im Ordner `The-Wall-Control-Data` **neben dem AppImage** (wie bei der portablen EXE),
+  ein USB-Stick funktioniert so unter Windows und Linux mit denselben Einstellungen.
+- *Vollbild auf Monitor* schaltet unter Linux (Wayland) echtes Vollbild ein.
+- Startet auch auf Distributionen, die die Chromium-Sandbox in AppImages blockieren (z. B. Ubuntu 24.04).
+
+### Neu – Android, Android TV & Fire TV
+- Installierbare **APK** (ab Android 8 / Fire OS 7), erscheint auch im TV-Launcher (Banner).
+- **Ein-Bildschirm-Modus:** startet direkt im Vollbild-Visual, Bildschirm bleibt an, System-Leisten ausgeblendet.
+- **Steuerungs-Overlay** für Fernbedienung (D-Pad, OK, Menü, Zurück, Medientasten) und Touch: Preset, Auto-Switch, Genre,
+  Farbpalette, Helligkeit, Blackout, Logo, Text-Logo, Logo-Rotation, Audio-Eingang, Test-Beat, Tap, Qualität.
+- Schnellsteuerung ohne Menü: ◀ ▶ Preset, ▲ ▼ Farbpalette, Play/Pause Tap.
+- **Volle Steuerung** (komplette Control-Oberfläche) als Overlay für Tablets.
+- **Web-Remote:** eingebauter Server; die volle Control-Oberfläche läuft im Browser von Handy/Tablet im selben WLAN,
+  mehrere Geräte gleichzeitig. Abschaltbar im Menü.
+- **Audio:** Mikrofon oder USB-Audio-Interface mit Android-Berechtigungsabfrage; ohne Mikrofon schaltet sich der
+  **Test-Beat 128 BPM** automatisch ein.
+- **Qualitätsstufen** (Sparsam / Ausgewogen / Hoch / Maximal) für schwächere TV-Boxen.
+- Bild-Logos werden beim Laden auf max. 512 px verkleinert und im App-Speicher gesichert.
+- Signierte APK: künftige Updates lassen sich direkt über die installierte Version installieren.
+
+### Geändert
+- Die Control-Oberfläche erkennt die Plattform und blendet Funktionen aus, die es dort nicht gibt
+  (Output-Fenstersteuerung, Resolume-Hinweise, Video-Clips auf Android; Windows-Loopback außerhalb von Windows).
+- Bezeichnung des System-Sound-Eingangs passt sich der Plattform an (Windows-Loopback bzw. PulseAudio/PipeWire-Monitor).
+- Für den Build aus dem Quellcode wird Node.js ≥ 24 benötigt.
+
+### Build & Entwicklung
+- GitHub Actions baut Windows-EXE, Linux-AppImages (x64 + arm64) und Android-APK; ein Tag `vX.Y.Z` veröffentlicht sie als Release.
+  Pull Requests werden auf allen Plattformen testweise gebaut.
+- Neues Capacitor-Projekt (`android/`) mit Web-Remote-Plugin, Build-Skript `scripts/build-web.js`, Icon-Skript `scripts/android-icons.js`.
+
+### Bekannte Einschränkungen
+- Linux- und Android-Version sind neu und noch auf wenigen Geräten getestet – Rückmeldungen willkommen.
+- Auf Android gibt es kein System-Sound-Loopback, keine Video-Clips und kein MIDI.
+- Die Web-Remote ist unverschlüsselt (HTTP) und für jeden im selben Netz erreichbar.
+
+## [1.0.1] – 2026-12-04
+
+Erste öffentliche Version als portable Windows-EXE.
+
+- Zwei-Fenster-Prinzip: rahmenloses Output-Fenster für Resolume Window Capture und separates Control-Fenster.
+- Audio-Analyse mit Windows-Loopback oder Aufnahmegerät: Kick-, Snare-, BPM- und Break-Erkennung, Auto-Gain, Tap-Tempo, Test-Beat.
+- Genre-Profile (Universal, Tekk/Hardtekk, Techno, Drum & Bass).
+- 44 Visual-Presets inkl. Retro-Visuals, jeweils mit eigenen Reglern; stabiler Auto-Switch.
+- LED-Farbpaletten, eigene Farben und Farb-Sets, Auto-Farbwechsel.
+- Logo-Verwaltung mit Bild- und Text-Logos, Chroma Key, Gruppen, Rotation, Effekten und FX-Director.
+- MIDI-Learn, Touch-Quick-Pads, Szenen, Video-Clips, Live-Verlaufsgraph.
+- Portabler Datenordner `The-Wall-Control-Data` neben der EXE.
+
+[1.1.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.1.0
+[1.0.1]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.0.1

@@ -3,20 +3,57 @@
 <h1 align="center">The Wall Control</h1>
 
 <p align="center">
-  <b>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände – als Fenster-Quelle für Resolume Arena.</b><br>
-  Portable Windows-EXE · keine Installation · 60 FPS · 44 Visual-Presets · Logos · MIDI · Touch-Pads
+  <b>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände.</b><br>
+  Windows · Linux · Android / Android TV / Fire TV · 60 FPS · 44 Visual-Presets · Logos · MIDI · Touch-Pads · Web-Remote
 </p>
 
 <p align="center">
-  <a href="https://github.com/oDerPaul/The-Wall-Control/releases/latest"><b>⬇ Download: The-Wall-Control-Portable.exe</b></a>
+  <a href="https://github.com/oDerPaul/The-Wall-Control/releases/latest"><b>⬇ Neueste Version herunterladen</b></a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/oDerPaul/The-Wall-Control/issues">Fehler melden</a>
 </p>
 
 ---
 
-**The Wall Control** hört auf die Musik (System-Sound oder Line-In), erkennt Kicks, Snares, BPM und Breaks und erzeugt daraus
+**The Wall Control** hört auf die Musik (System-Sound, Line-In oder Mikrofon), erkennt Kicks, Snares, BPM und Breaks und erzeugt daraus
 grobe, kontraststarke Visuals in reinen, voll gesättigten Farben auf tiefschwarzem Grund. Das ist genau das, was auf grob
-aufgelösten RGB-LED-Wänden gut aussieht. Das Bild läuft in einem rahmenlosen Output-Fenster, das Resolume Arena per
-**Window Capture** abgreift. Bedient wird alles im separaten Control-Fenster: per Maus, Touchscreen, Tastatur oder MIDI-Controller.
+aufgelösten RGB-LED-Wänden gut aussieht.
+
+- **Windows / Linux:** Das Bild läuft in einem rahmenlosen Output-Fenster, das z. B. Resolume Arena per **Window Capture** abgreift
+  oder das direkt auf einem Zweitmonitor / Beamer läuft. Bedient wird im separaten Control-Fenster per Maus, Touchscreen, Tastatur oder MIDI.
+- **Android, Android TV, Fire TV:** Die App läuft direkt im **Vollbild** auf Fernseher, TV-Box oder Tablet. Gesteuert wird per Fernbedienung,
+  Touch oder per **Web-Remote** vom Handy im selben WLAN.
+
+## Inhalt
+
+- [Downloads](#downloads)
+- [Screenshots](#screenshots)
+- [Features](#features)
+- [Plattformen im Vergleich](#plattformen-im-vergleich)
+- [Windows (Portable EXE)](#windows-portable-exe)
+- [Linux (AppImage)](#linux-appimage)
+- [Android, Android TV & Fire TV (APK)](#android-android-tv--fire-tv-apk)
+- [Einbindung in Resolume Arena](#einbindung-in-resolume-arena-window-capture)
+- [Bedienung & Tastenkürzel](#bedienung--tastenkürzel)
+- [Tipps für den Club-Einsatz](#tipps-für-den-club-einsatz)
+- [Häufige Fragen & Fehlerbehebung](#häufige-fragen--fehlerbehebung)
+- [Build aus dem Quellcode](#build-aus-dem-quellcode)
+- [Datenschutz](#datenschutz)
+- [Credits, Kontakt & Lizenz](#credits--kontakt)
+
+## Downloads
+
+Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Control/releases/latest)**:
+
+| Plattform | Datei | Hinweis |
+|---|---|---|
+| Windows 10/11 (x64) | `The-Wall-Control-Portable.exe` | portabel, keine Installation |
+| Linux x64 | `The-Wall-Control-<version>-x86_64.AppImage` | Mini-PC, Laptop, Desktop |
+| Linux arm64 | `The-Wall-Control-<version>-arm64.AppImage` | z. B. Raspberry Pi 4/5 mit 64-Bit-OS |
+| Android / Android TV / Fire TV | `The-Wall-Control-<version>-android.apk` | ab Android 8 / Fire OS 7, per Sideload |
+
+> **Neu in 1.1.0:** Die Linux- und Android-Versionen sind neu und noch nicht auf vielen Geräten erprobt.
+> Rückmeldungen (Gerät, was geht / was nicht) gern als [Issue](https://github.com/oDerPaul/The-Wall-Control/issues).
 
 ## Screenshots
 
@@ -29,27 +66,48 @@ aufgelösten RGB-LED-Wänden gut aussieht. Das Bild läuft in einem rahmenlosen 
 
 ## Features
 
-- **Zwei-Fenster-Prinzip:** *The Wall Output* ist der saubere Feed (rahmenlos, ohne UI, rendert auch verdeckt weiter).
+- **Zwei-Fenster-Prinzip (Desktop):** *The Wall Output* ist der saubere Feed (rahmenlos, ohne UI, rendert auch verdeckt weiter).
   *The Wall Control* ist das Bedienfenster mit einklappbaren Bereichen.
-- **Audio-Analyse:** System-Sound (Windows-Loopback) oder beliebiges Aufnahmegerät. Kick-, Snare- und BPM-Erkennung, Auto-Gain,
-  Tap-Tempo, Test-Beat. Die **Break-Erkennung** schaltet in einen ruhigen Ambient-Modus, die erste harte Kick holt die volle Energie zurück.
+- **Ein-Bildschirm-Modus (Android/TV):** Vollbild-Visual mit einblendbarem Steuerungs-Overlay für Fernbedienung und Touch.
+- **Audio-Analyse:** System-Sound (Windows-Loopback bzw. PulseAudio/PipeWire-Monitor unter Linux), Mikrofon oder Audio-Interface.
+  Kick-, Snare- und BPM-Erkennung, Auto-Gain, Tap-Tempo, Test-Beat. Die **Break-Erkennung** schaltet in einen ruhigen Ambient-Modus,
+  die erste harte Kick holt die volle Energie zurück.
 - **Genre-Profile** für **Universal, Tekk/Hardtekk, Techno und Drum & Bass**: Reaktionszeiten, Schwellen, Nachleuchten und Favoriten mit einem Klick.
 - **44 Visual-Presets:** Equalizer, Laser, Tunnel, Kaleidoskop, Plexus, Fraktale und mehr, dazu **Retro-Visuals** wie
   Riddle-Runner, DVD-Bounce, LED-Rave-Kreuz, Beat-Pong, Neon-Snake, Block-Breaker, Mystify, Raster-Bars,
   Chomp-Chase, Arcade-Aliens und Acid-Smiley. Jedes Preset hat eigene Regler.
 - **Stabiler Auto-Switch:** wechselt nur zwischen den **aktivierten Presets (★)**, mit Mindest-Haltezeit, Übergangs-Sperre und Wechsel beim Drop.
 - **Farben:** reine LED-Paletten oder eigene Farben. Per Haken legst du fest, welche Paletten der **Auto-Farbwechsel** nutzen darf.
-- **Logo-Verwaltung:** Bild-Logos (PNG/JPG/SVG) und **Text-Logos** (u. a. eingebaute Blockschrift, Bahnschrift).
+- **Logo-Verwaltung:** Bild-Logos (PNG/JPG/SVG/GIF) und **Text-Logos** (u. a. eingebaute Blockschrift, Bahnschrift).
   Dazu kommen ein **Chroma Key** pro Logo (mit Pipette), Invertieren, Basis- und DJ-Logos mit Rotation, Gruppen,
   Effekte und Auftritt pro Logo sowie ein FX-Director.
 - **MIDI-Learn:** jede Aktion und jeder Regler auf Tasten, Pads, Fader oder Drehregler legbar.
 - **Touch-Quick-Pads:** große Multi-Touch-Kacheln für Strobe, Blackout, Beat-Flash und RGB-Glitch (halten oder einrasten),
   Farben, Szenen und Preset-Favoriten.
 - **Live-Verlaufsgraph** der letzten 15 Sekunden in der Statusleiste: Bass, Mitten, Höhen, Kicks und Breaks.
-- **Absturzsichere Flashes:** Herzschlag zwischen den Fenstern, automatisches Lösen, BLACKOUT als Not-Aus.
-- **Szenen**, **Video-Clips** (eigene MP4/WebM) und weiche Übergänge (Cut, Crossfade, Fade-to-Black).
+- **Absturzsichere Flashes:** Herzschlag zwischen Steuerung und Output, automatisches Lösen, BLACKOUT als Not-Aus.
+- **Szenen**, **Video-Clips** (eigene MP4/WebM, Desktop) und weiche Übergänge (Cut, Crossfade, Fade-to-Black).
+- **Web-Remote (Android):** volle Control-Oberfläche im Browser von Handy oder Tablet, mehrere Geräte gleichzeitig.
 
-## Download & Start (Portable EXE)
+## Plattformen im Vergleich
+
+| Funktion | Windows | Linux | Android / TV |
+|---|:---:|:---:|:---:|
+| Alle 44 Presets, Logos, Effekte, Szenen | ✅ | ✅ | ✅ (ohne Video-Clips) |
+| Getrenntes Output- + Control-Fenster | ✅ | ✅ | – (Vollbild + Overlay) |
+| System-Sound abgreifen | ✅ Loopback | ✅ PulseAudio/PipeWire-Monitor | – |
+| Mikrofon / Audio-Interface | ✅ | ✅ | ✅ (auch USB-Audio) |
+| Test-Beat / Tap-Tempo | ✅ | ✅ | ✅ (automatisch ohne Mikrofon) |
+| MIDI-Controller | ✅ | ✅ | –* |
+| Resolume Window Capture | ✅ | – (Resolume gibt es nicht für Linux) | – |
+| Video-Clips | ✅ | ✅ | – |
+| Fernbedienung (D-Pad) | – | – | ✅ |
+| Web-Remote im WLAN | – | – | ✅ |
+| Portabler Datenordner (USB-Stick) | ✅ | ✅ | – (App-Speicher) |
+
+<sub>* Browser erlauben Web MIDI nur auf sicheren (HTTPS-)Seiten; die Web-Remote läuft im lokalen Netz über HTTP.</sub>
+
+## Windows (Portable EXE)
 
 1. Unter **[Releases](https://github.com/oDerPaul/The-Wall-Control/releases/latest)** die Datei `The-Wall-Control-Portable.exe` herunterladen.
 2. In einen beliebigen Ordner legen, z. B. auf einen USB-Stick, und doppelklicken. Eine Installation oder Node.js ist nicht nötig.
@@ -65,37 +123,63 @@ Ist der Ordner schreibgeschützt, landet alles in `%APPDATA%\The Wall Control`.
 
 ## Linux (AppImage)
 
-Für Mini-PCs, ältere Laptops und schlanke Distributionen (x64, arm64 z. B. Raspberry Pi 4/5 mit 64-Bit-OS):
+Für Mini-PCs, ältere Laptops und schlanke Distributionen (Ubuntu, Debian, Mint, Fedora, Raspberry Pi OS 64-Bit …):
 
-1. Unter **Releases** `The-Wall-Control-<version>-x86_64.AppImage` (bzw. `-arm64.AppImage`) herunterladen.
-2. Ausführbar machen und starten: `chmod +x The-Wall-Control-*.AppImage && ./The-Wall-Control-*.AppImage`
-   (ältere Distros brauchen evtl. `libfuse2`: `sudo apt install libfuse2`).
-3. **Audio:** *System-Sound (PulseAudio/PipeWire-Monitor)* nimmt automatisch die „Monitor of …“-Quelle, also alles, was der PC abspielt.
+1. Unter **[Releases](https://github.com/oDerPaul/The-Wall-Control/releases/latest)** `The-Wall-Control-<version>-x86_64.AppImage`
+   (Raspberry Pi: `-arm64.AppImage`) herunterladen.
+2. Ausführbar machen und starten:
+   ```bash
+   chmod +x The-Wall-Control-*.AppImage
+   ./The-Wall-Control-*.AppImage
+   ```
+   Ältere Distributionen brauchen eventuell FUSE 2: `sudo apt install libfuse2` (Ubuntu 24.04: `libfuse2t64`).
+3. **Audio:** *System-Sound (PulseAudio/PipeWire-Monitor)* nimmt automatisch die „Monitor of …“-Quelle, also alles, was der Rechner abspielt.
    Alternativ ein Mikrofon / Audio-Interface wählen. Die Zuordnung lässt sich auch mit `pavucontrol` ändern.
-4. Einstellungen liegen wie bei der portablen EXE im Ordner `The-Wall-Control-Data` neben dem AppImage
+4. Einstellungen liegen wie bei der portablen EXE im Ordner `The-Wall-Control-Data` **neben dem AppImage**
    (sonst `~/.config/The Wall Control`). Ein USB-Stick funktioniert also unter Windows und Linux mit denselben Einstellungen.
 
-Unter Wayland lassen sich Fenster nicht frei positionieren: *Vollbild auf Monitor* schaltet dort echtes Vollbild ein.
+Hinweise:
+- Unter **Wayland** lassen sich Fenster nicht frei positionieren. *Vollbild auf Monitor* schaltet dort echtes Vollbild ein.
+- Das AppImage startet ohne Chromium-Sandbox, weil neuere Distributionen (z. B. Ubuntu 24.04) sie in AppImages blockieren.
+  Die App lädt ausschließlich ihre eigenen lokalen Dateien.
+- Raspberry Pi: Render-Auflösung niedrig halten (Bereich *Output*: 30–40 %) und FPS-Limit 30 wählen.
 
 ## Android, Android TV & Fire TV (APK)
 
 Auf Fernsehern gibt es kein zweites Fenster. Die App startet deshalb direkt im **Vollbild-Visual**, die Steuerung liegt in einem Overlay.
 
-- **Installation:** `The-Wall-Control-<version>-android.apk` aus den Releases per Sideload installieren
-  (Fire TV: *Einstellungen → Mein Fire TV → Entwickleroptionen → Apps unbekannter Herkunft*, z. B. mit der App „Downloader“).
-  Voraussetzung: Android 8 / Fire OS 7 oder neuer.
-- **Fernbedienung:** **OK**, **Menü** oder **Zurück** öffnet das Overlay (Preset, Auto-Switch, Genre, Farben, Helligkeit, Logo, Text-Logo, Blackout,
-  Audio, Qualität). Ohne Overlay: **◀ ▶** = Preset, **▲ ▼** = Farbpalette, **Play/Pause** = Tap-Beat.
-  Beendet wird die App über *App beenden* im Menü, damit ein versehentliches „Zurück“ die Show nicht schließt.
-- **Tablet / Touch:** Tippen blendet das Menü ein. *⚙ Volle Steuerung* öffnet die komplette Control-Oberfläche.
-- **Web-Remote:** Das Menü zeigt eine Adresse wie `http://192.168.1.23:8080`. Im selben WLAN im Browser von Handy oder Tablet öffnen,
-  dann läuft dort die volle Control-Oberfläche, während der Fernseher nur das Visual zeigt. Abschaltbar im Menü (*Web-Remote*);
-  jeder im selben Netz kann die Adresse öffnen.
-- **Audio:** Mikrofon oder USB-Audio-Interface (Android fragt einmal nach der Berechtigung). Ohne Mikrofon (typisch bei Fire TV)
-  schaltet die App automatisch den **Test-Beat 128 BPM** ein. Das Tempo passt du per Tap an.
-- **Nicht auf Android:** System-Sound-Loopback, Video-Clips, Output-Fenstersteuerung / Resolume-Window-Capture.
-  Bild-Logos werden beim Laden auf max. 512 px verkleinert und im App-Speicher abgelegt.
+### Installation
+
+- **Android-Handy / Tablet:** APK im Browser herunterladen, öffnen und die Installation aus „unbekannten Quellen“ für den Browser erlauben.
+- **Fire TV:** *Einstellungen → Mein Fire TV → Entwickleroptionen → Apps unbekannter Herkunft* für die App **Downloader** erlauben,
+  dann in Downloader die Release-Adresse eingeben und die APK installieren.
+- **Android TV / Google TV:** z. B. per Downloader-App, USB-Stick + Dateimanager oder `adb install The-Wall-Control-<version>-android.apk`.
+- Voraussetzung: **Android 8 / Fire OS 7** oder neuer. Updates lassen sich ab 1.1.0 direkt über die installierte Version installieren.
+
+### Bedienung
+
+| Fernbedienung | ohne Menü | im Menü |
+|---|---|---|
+| **OK** / **Menü** | Menü öffnen | Eintrag auslösen / Menü schließen |
+| **Zurück** | Menü öffnen | Menü / volle Steuerung schließen |
+| **◀ ▶** | vorheriges / nächstes Preset | Wert ändern |
+| **▲ ▼** | Farbpalette wechseln | Eintrag wählen |
+| **Play/Pause** | Tap-Beat | – |
+| **⏪ ⏩** | vorheriges / nächstes Preset | – |
+
+Das Menü enthält: Preset, Auto-Switch, Genre, Farbpalette, Helligkeit, **Blackout**, Logo-Auswahl, **Text-Logo** (über die Bildschirmtastatur),
+Logo-Rotation, Audio-Eingang, Test-Beat, Tap, Qualität, Web-Remote, *Volle Steuerung* und *App beenden*.
+Ein versehentliches „Zurück“ beendet die App nicht – damit die Show nicht abbricht. Das Menü blendet sich nach 25 s ohne Eingabe aus.
+
+- **Tablet / Touch:** Tippen aufs Bild blendet das Menü ein und aus. *⚙ Volle Steuerung* öffnet die komplette Control-Oberfläche.
+- **Web-Remote:** Das Menü (und beim Start ein Hinweis) zeigt eine Adresse wie `http://192.168.1.23:8080`.
+  Im **selben WLAN** im Browser von Handy, Tablet oder Laptop öffnen – dort läuft die volle Control-Oberfläche, der Fernseher zeigt nur das Visual.
+  Mehrere Geräte können gleichzeitig steuern. Jeder im selben Netz kann die Adresse öffnen; bei Bedarf im Menü unter *Web-Remote* abschalten.
+- **Audio:** Mikrofon oder USB-Audio-Interface. Android fragt beim ersten Start einmal nach der Mikrofon-Berechtigung.
+  Ohne Mikrofon (typisch bei Fire TV) schaltet die App automatisch den **Test-Beat 128 BPM** ein; das Tempo passt du per Tap an.
+- **Logos:** Bild-Logos über *Volle Steuerung* oder die Web-Remote laden. Sie werden auf max. 512 px verkleinert und im App-Speicher abgelegt.
 - **Schwache TV-Box?** Menü → *Qualität* → *Sparsam* (geringere Render-Auflösung, 30 FPS).
+- **Nicht auf Android:** System-Sound-Loopback, Video-Clips, Output-Fenstersteuerung / Resolume Window Capture.
 
 ## Einbindung in Resolume Arena (Window Capture)
 
@@ -125,52 +209,105 @@ Auf Fernsehern gibt es kein zweites Fenster. Die App startet deshalb direkt im *
 - **MIDI:** Gerät wählen → *+ Neue Zuordnung* → Aktion wählen → *Learn* → Taste oder Regler am Controller bewegen.
 - **Quick-Pads:** *▤ Pads* blendet sie ein und aus, **⚙** passt Blöcke und Breite an.
 
+## Tipps für den Club-Einsatz
+
+- **Genre-Profil zuerst wählen** und *★ Genre-Favoriten laden* – das stellt Reaktion, Schwellen und passende Presets in einem Schritt ein.
+- **Kick wird nicht erkannt?** Gain erhöhen oder *Kick-Schwelle* senken; die Bass-Anzeige sollte bei jeder Kick deutlich ausschlagen.
+- **Zu viele Fehl-Kicks?** *Kick-Schwelle* erhöhen oder *Min. Kick-Abstand* vergrößern.
+- **Render-Auflösung** passend zur LED-Wand wählen – spart Leistung und sieht mit „Pixel-Look“ am ehrlichsten aus.
+- **BLACKOUT** (Taste `B`) ist immer der Not-Aus: Bild schwarz und alle gehaltenen/eingerasteten Flashes aus.
+- **Szenen** (`Shift` + `F1`–`F8`) vor der Show vorbereiten, im Set mit `F1`–`F8` abrufen.
+
+## Häufige Fragen & Fehlerbehebung
+
+**Windows: Kein Audio / „Fehler“ bei System-Sound.** Prüfen, ob überhaupt etwas abgespielt wird, und unter *Audio-Eingang* mit ⟳ neu verbinden.
+Alternativ ein Aufnahmegerät (Line-In) wählen.
+
+**Linux: Das AppImage startet nicht.** `libfuse2` (bzw. `libfuse2t64`) installieren und prüfen, ob die Datei ausführbar ist (`chmod +x`).
+Aus dem Terminal starten, um Fehlermeldungen zu sehen.
+
+**Linux: System-Sound reagiert nicht.** In `pavucontrol` → *Aufnahme* der App die Quelle „Monitor of …“ zuweisen.
+
+**Android: Es bewegt sich nur der Test-Beat.** Es wurde kein Mikrofon gefunden oder die Berechtigung abgelehnt.
+In den Android-Einstellungen → Apps → The Wall Control → Berechtigungen das Mikrofon erlauben, dann im Menü *Eingang* neu wählen.
+
+**Android: Die Web-Remote-Adresse öffnet nicht.** Handy und TV müssen im selben WLAN sein (kein Gäste-WLAN mit Client-Isolation).
+Die Adresse genau mit `http://` und `:8080` eingeben.
+
+**Android: Das Bild ruckelt.** Menü → *Qualität* → *Sparsam*. Viele Effekte gleichzeitig (Glow, Trails) kosten auf schwachen Boxen Leistung.
+
+**Android-Update lässt sich nicht installieren („App nicht installiert“).** Versionen vor 1.1.0 gab es nicht als signierte APK –
+in diesem Fall die alte App einmal deinstallieren. Ab 1.1.0 klappen Updates direkt.
+
 ## Build aus dem Quellcode
 
-Voraussetzung: [Node.js](https://nodejs.org) LTS (≥ 20) unter Windows.
+Voraussetzung: [Node.js](https://nodejs.org) ≥ 24.
 
 ```bash
 git clone https://github.com/oDerPaul/The-Wall-Control.git
 cd The-Wall-Control
 npm install
-npm start          # Entwicklungsstart (alternativ: start.bat doppelklicken)
-npm run dist       # baut dist/The-Wall-Control-Portable.exe (x64, portable)
-npm run dist:linux # baut AppImages (unter Linux oder in GitHub Actions; unter Windows fehlen Symlink-Rechte)
+npm start              # Entwicklungsstart (Windows alternativ: start.bat doppelklicken)
+npm run dist           # Windows: dist/The-Wall-Control-Portable.exe (x64, portable)
+npm run dist:linux     # Linux: AppImages x64 + arm64 (unter Linux bauen; unter Windows fehlen Symlink-Rechte)
 npm run android:sync   # baut www/ und kopiert es ins Android-Projekt (android/, Capacitor)
 ```
 
-Die Android-APK braucht JDK 21 und das Android SDK (z. B. über Android Studio): `npm run android:sync`, danach
-`android/gradlew assembleDebug` oder das Projekt `android/` in Android Studio öffnen.
+**Android-APK lokal:** JDK 21 und Android SDK (z. B. über Android Studio) installieren, `npm run android:sync`,
+danach `cd android && ./gradlew assembleDebug` oder den Ordner `android/` in Android Studio öffnen.
+Ändert sich das App-Icon: `npm i --no-save sharp && node scripts/android-icons.js`.
 
-**Automatische Builds:** `.github/workflows/release.yml` baut bei einem Tag `v1.2.3` Windows-EXE, Linux-AppImages (x64 + arm64)
-und Android-APK und hängt sie an ein GitHub-Release. Über *Actions → Build & Release → Run workflow* wird nur gebaut, ohne Release.
-Für eine gleichbleibende APK-Signatur (Updates ohne Neuinstallation) die Secrets `ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` und `ANDROID_KEY_PASSWORD` anlegen. Ohne sie entsteht eine Debug-signierte APK.
+**Automatische Builds & Releases** (`.github/workflows/release.yml`):
 
-Projektstruktur:
+| Auslöser | Ergebnis |
+|---|---|
+| Pull Request nach `main` | alle Pakete werden testweise gebaut (unter *Actions → Artifacts*) |
+| *Actions → Build & Release → Run workflow* | wie oben, manuell |
+| Tag `vX.Y.Z` pushen | Windows-EXE, Linux-AppImages und signierte APK als GitHub-Release `vX.Y.Z` |
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+Die Versionsnummer wird beim Release aus dem Tag übernommen. Die APK wird mit dem Keystore aus den Repository-Secrets
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` und `ANDROID_KEY_PASSWORD` signiert
+(fehlen sie, entsteht eine Debug-signierte APK). **Den Keystore sicher aufbewahren** – ohne ihn lassen sich keine Updates
+über eine installierte App mehr installieren.
+
+### Projektstruktur
 
 ```
-main.js              Main-Prozess: Fenster, Einstellungen, Datenordner, IPC
-preload.js           sichere Bridge zwischen den Fenstern
-src/output/          Output-Fenster: Audio-Analyse, Render-Loop, Presets (visuals*.js), Logo-Layer
-src/control/         Control-Fenster: UI, MIDI, Quick-Pads, Verlaufsgraph
+main.js              Electron-Main-Prozess: Fenster, Einstellungen, Datenordner, IPC
+preload.js           sichere Bridge zwischen den Fenstern (window.bridge)
+src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js), Logo-Layer
+src/control/         Control-Oberfläche: UI, MIDI, Quick-Pads, Verlaufsgraph
 src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.js), Text-Logos,
-                     bridge-web.js (Control-Panel in Android-App / Web-Remote)
+                     bridge-web.js (Control-Oberfläche in der Android-App / Web-Remote)
 src/tv/              Android/TV: Vollbild-Output + Overlay (tv.js), Einstellungs-Hub (hub.js)
 android/             Capacitor-Projekt inkl. Web-Remote-Server (WallRemotePlugin.java)
 scripts/             build-web.js (www/ für Capacitor), android-icons.js
 build/               App-Icon
+.github/workflows/   Build & Release für alle Plattformen
 ```
 
-Diagnose: `LEDWALL_USERDATA=<Ordner>` startet eine unabhängige zweite Instanz mit eigenem Datenordner.
+Alle Plattformen teilen sich dieselbe Engine (`src/output`, `src/control`, `src/shared`). Output und Steuerung sprechen nur über
+`window.bridge` miteinander: in Electron über IPC (`preload.js`), auf Android über `src/tv/hub.js`, im Web-Remote per WebSocket.
+
+**Diagnose (Desktop):** `LEDWALL_USERDATA=<Ordner>` startet eine unabhängige zweite Instanz mit eigenem Datenordner,
 `LEDWALL_SHOT=<Ordner>` speichert Screenshots der Fenster.
+
+## Datenschutz
+
+The Wall Control sendet keine Daten ins Internet, enthält keine Werbung und kein Tracking. Audio wird nur lokal analysiert und nicht aufgezeichnet.
+Die Web-Remote der Android-App ist nur im lokalen Netz erreichbar und lässt sich im Menü abschalten.
 
 ## Credits & Kontakt
 
 Entwickelt von **oDerPaul**:
 [github.com/oDerPaul](https://github.com/oDerPaul) · [d3rp4ul.it](https://d3rp4ul.it)
 
-Fehler gefunden oder eine Idee? Gern ein [Issue](https://github.com/oDerPaul/The-Wall-Control/issues) eröffnen.
+Fehler gefunden oder eine Idee? Gern ein [Issue](https://github.com/oDerPaul/The-Wall-Control/issues) eröffnen –
+bei Problemen bitte Plattform, Gerät und Version angeben.
 
 ## Lizenz
 
