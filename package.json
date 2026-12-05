@@ -4,6 +4,7 @@
   "version": "1.0.1",
   "description": "Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände (Window Capture für Resolume Arena)",
   "main": "main.js",
+  "desktopName": "the-wall-control.desktop",
   "author": {
     "name": "oDerPaul",
     "url": "https://d3rp4ul.it"
@@ -26,7 +27,11 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable --x64"
+    "dist": "electron-builder --win portable --x64",
+    "dist:linux": "electron-builder --linux AppImage --x64 --arm64",
+    "web:build": "node scripts/build-web.js",
+    "android:sync": "node scripts/build-web.js && cap sync android",
+    "android:apk": "npm run android:sync && cd android && gradlew assembleDebug"
   },
   "build": {
     "appId": "it.d3rp4ul.thewallcontrol",
@@ -65,9 +70,38 @@
     },
     "portable": {
       "artifactName": "The-Wall-Control-Portable.exe"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "AudioVideo",
+      "synopsis": "Audio-reaktiver Visual-Generator für LED-Wände",
+      "executableName": "the-wall-control",
+      "desktop": {
+        "entry": {
+          "Name": "The Wall Control",
+          "Comment": "Audio-reaktiver Visual-Generator für LED-Wände"
+        }
+      },
+      "syncDesktopName": true
+    },
+    "appImage": {
+      "artifactName": "The-Wall-Control-${version}-${arch}.AppImage"
     }
   },
   "devDependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0"
   }

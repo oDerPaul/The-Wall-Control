@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; img-src 'self' file: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; img-src 'self' file: data: blob:; connect-src 'self' ws: wss:; script-src 'self'; style-src 'self' 'unsafe-inline'">
   <title>The Wall Control</title>
   <link rel="stylesheet" href="control.css">
 </head>
@@ -197,7 +197,7 @@
     </section>
 
     <!-- ================= VIDEO-CLIPS ================= -->
-    <section class="card" data-sec="videos">
+    <section class="card electron-only" data-sec="videos">
       <h2>Video-Clips <small>für das Preset „Video-Clips“</small></h2>
       <div id="videoList" class="videos"></div>
       <div class="row">
@@ -234,23 +234,23 @@
 
     <!-- ================= OUTPUT ================= -->
     <section class="card" data-sec="output">
-      <h2>Output-Fenster „LED-Wall Output“</h2>
-      <div class="row wrap">
+      <h2 id="outTitle">Output-Fenster „LED-Wall Output“</h2>
+      <div class="row wrap electron-only">
         <button data-size="640x360">640×360</button>
         <button data-size="1280x720">1280×720</button>
         <button data-size="1920x1080">1920×1080</button>
         <button data-size="1024x1024">1:1</button>
       </div>
-      <div class="row">
+      <div class="row electron-only">
         <input type="number" id="outW" min="64" max="7680" value="1280"> ×
         <input type="number" id="outH" min="36" max="4320" value="720">
         <button id="outApply">Größe setzen</button>
       </div>
-      <div class="row">
+      <div class="row electron-only">
         <select id="displays" class="grow"></select>
         <button id="outDisplay" title="Output randlos auf diesen Monitor legen">Vollbild auf Monitor</button>
       </div>
-      <div class="row">
+      <div class="row electron-only">
         <button id="outShow">Output zeigen / neu öffnen</button>
         <button id="outCenter">Zentrieren</button>
       </div>
@@ -266,9 +266,9 @@
           <option value="60">FPS-Limit: 60</option>
           <option value="0">FPS-Limit: aus (Monitor-Rate)</option>
         </select>
-        <label class="chk"><input type="checkbox" data-path="output.alwaysOnTop"> Immer im Vordergrund</label>
+        <label class="chk electron-only"><input type="checkbox" data-path="output.alwaysOnTop"> Immer im Vordergrund</label>
       </div>
-      <div class="hint">
+      <div class="hint electron-only">
         Resolume: <b>Sources → Window Capture → „LED-Wall Output“</b>.<br>
         Das Output-Fenster ist rahmenlos – mit der Maus ziehen zum Verschieben.<br>
         Tasten: <kbd>1</kbd>–<kbd>9</kbd> Preset · <kbd>←</kbd>/<kbd>→</kbd> Wechsel · <kbd>Leertaste</kbd> Tap · <kbd>B</kbd> Blackout · <kbd>A</kbd> Auto
@@ -409,6 +409,7 @@
 
   <script src="../shared/meta.js"></script>
   <script src="../shared/textlogo.js"></script>
+  <script src="../shared/bridge-web.js"></script><!-- nur Android/Web-Remote; in Electron ohne Wirkung -->
   <script src="control.js"></script>
 </body>
 </html>

@@ -307,3 +307,6 @@ header .stat.num { flex: none; min-width: 38px; }
 header .stat:first-of-type { min-width: 80px; }
 .graph { flex: 0 1 220px; min-width: 100px; }
 @media (max-width: 1500px) { header .stat.opt { display: none; } }
+
+/* Android-TV-App / Web-Remote: Funktionen, die nur mit Electron-Fenstern gehen, ausblenden */
+html.web .electron-only { display: none !important; }

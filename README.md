@@ -63,6 +63,40 @@ Beim ersten Start ist alles auf Werkseinstellung: aktives Visual ist **Beat-Blit
 Einstellungen und Logos werden neben der EXE im Ordner **`The-Wall-Control-Data`** gespeichert und wandern mit, wenn du den Ordner kopierst.
 Ist der Ordner schreibgeschützt, landet alles in `%APPDATA%\The Wall Control`.
 
+## Linux (AppImage)
+
+Für Mini-PCs, ältere Laptops und schlanke Distributionen (x64, arm64 z. B. Raspberry Pi 4/5 mit 64-Bit-OS):
+
+1. Unter **Releases** `The-Wall-Control-<version>-x86_64.AppImage` (bzw. `-arm64.AppImage`) herunterladen.
+2. Ausführbar machen und starten: `chmod +x The-Wall-Control-*.AppImage && ./The-Wall-Control-*.AppImage`
+   (ältere Distros brauchen evtl. `libfuse2`: `sudo apt install libfuse2`).
+3. **Audio:** *System-Sound (PulseAudio/PipeWire-Monitor)* nimmt automatisch die „Monitor of …“-Quelle, also alles, was der PC abspielt.
+   Alternativ ein Mikrofon / Audio-Interface wählen. Die Zuordnung lässt sich auch mit `pavucontrol` ändern.
+4. Einstellungen liegen wie bei der portablen EXE im Ordner `The-Wall-Control-Data` neben dem AppImage
+   (sonst `~/.config/The Wall Control`). Ein USB-Stick funktioniert also unter Windows und Linux mit denselben Einstellungen.
+
+Unter Wayland lassen sich Fenster nicht frei positionieren: *Vollbild auf Monitor* schaltet dort echtes Vollbild ein.
+
+## Android, Android TV & Fire TV (APK)
+
+Auf Fernsehern gibt es kein zweites Fenster. Die App startet deshalb direkt im **Vollbild-Visual**, die Steuerung liegt in einem Overlay.
+
+- **Installation:** `The-Wall-Control-<version>-android.apk` aus den Releases per Sideload installieren
+  (Fire TV: *Einstellungen → Mein Fire TV → Entwickleroptionen → Apps unbekannter Herkunft*, z. B. mit der App „Downloader“).
+  Voraussetzung: Android 8 / Fire OS 7 oder neuer.
+- **Fernbedienung:** **OK**, **Menü** oder **Zurück** öffnet das Overlay (Preset, Auto-Switch, Genre, Farben, Helligkeit, Logo, Text-Logo, Blackout,
+  Audio, Qualität). Ohne Overlay: **◀ ▶** = Preset, **▲ ▼** = Farbpalette, **Play/Pause** = Tap-Beat.
+  Beendet wird die App über *App beenden* im Menü, damit ein versehentliches „Zurück“ die Show nicht schließt.
+- **Tablet / Touch:** Tippen blendet das Menü ein. *⚙ Volle Steuerung* öffnet die komplette Control-Oberfläche.
+- **Web-Remote:** Das Menü zeigt eine Adresse wie `http://192.168.1.23:8080`. Im selben WLAN im Browser von Handy oder Tablet öffnen,
+  dann läuft dort die volle Control-Oberfläche, während der Fernseher nur das Visual zeigt. Abschaltbar im Menü (*Web-Remote*);
+  jeder im selben Netz kann die Adresse öffnen.
+- **Audio:** Mikrofon oder USB-Audio-Interface (Android fragt einmal nach der Berechtigung). Ohne Mikrofon (typisch bei Fire TV)
+  schaltet die App automatisch den **Test-Beat 128 BPM** ein. Das Tempo passt du per Tap an.
+- **Nicht auf Android:** System-Sound-Loopback, Video-Clips, Output-Fenstersteuerung / Resolume-Window-Capture.
+  Bild-Logos werden beim Laden auf max. 512 px verkleinert und im App-Speicher abgelegt.
+- **Schwache TV-Box?** Menü → *Qualität* → *Sparsam* (geringere Render-Auflösung, 30 FPS).
+
 ## Einbindung in Resolume Arena (Window Capture)
 
 1. The Wall Control starten. Das Output-Fenster kannst du auf einen Zweitmonitor legen oder hinter Resolume lassen, denn es rendert auch verdeckt weiter.
@@ -101,7 +135,17 @@ cd The-Wall-Control
 npm install
 npm start          # Entwicklungsstart (alternativ: start.bat doppelklicken)
 npm run dist       # baut dist/The-Wall-Control-Portable.exe (x64, portable)
+npm run dist:linux # baut AppImages (unter Linux oder in GitHub Actions; unter Windows fehlen Symlink-Rechte)
+npm run android:sync   # baut www/ und kopiert es ins Android-Projekt (android/, Capacitor)
 ```
+
+Die Android-APK braucht JDK 21 und das Android SDK (z. B. über Android Studio): `npm run android:sync`, danach
+`android/gradlew assembleDebug` oder das Projekt `android/` in Android Studio öffnen.
+
+**Automatische Builds:** `.github/workflows/release.yml` baut bei einem Tag `v1.2.3` Windows-EXE, Linux-AppImages (x64 + arm64)
+und Android-APK und hängt sie an ein GitHub-Release. Über *Actions → Build & Release → Run workflow* wird nur gebaut, ohne Release.
+Für eine gleichbleibende APK-Signatur (Updates ohne Neuinstallation) die Secrets `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` und `ANDROID_KEY_PASSWORD` anlegen. Ohne sie entsteht eine Debug-signierte APK.
 
 Projektstruktur:
 
@@ -110,7 +154,11 @@ main.js              Main-Prozess: Fenster, Einstellungen, Datenordner, IPC
 preload.js           sichere Bridge zwischen den Fenstern
 src/output/          Output-Fenster: Audio-Analyse, Render-Loop, Presets (visuals*.js), Logo-Layer
 src/control/         Control-Fenster: UI, MIDI, Quick-Pads, Verlaufsgraph
-src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.js), Text-Logos
+src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.js), Text-Logos,
+                     bridge-web.js (Control-Panel in Android-App / Web-Remote)
+src/tv/              Android/TV: Vollbild-Output + Overlay (tv.js), Einstellungs-Hub (hub.js)
+android/             Capacitor-Projekt inkl. Web-Remote-Server (WallRemotePlugin.java)
+scripts/             build-web.js (www/ für Capacitor), android-icons.js
 build/               App-Icon
 ```
 

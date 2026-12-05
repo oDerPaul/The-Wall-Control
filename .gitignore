@@ -1,6 +1,7 @@
 # Abhängigkeiten & Build
 node_modules/
 dist/
+www/
 out/
 *.blockmap
 builder-debug.yml
@@ -48,3 +49,5 @@ test-data/
 !build/icon.png
 !docs/icon.png
 !docs/screenshots/*.png
+# Android-App: generierte Icons / TV-Banner (scripts/android-icons.js)
+!android/app/src/main/res/**/*.png

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">The Wall Control</string>
+    <string name="title_activity_main">The Wall Control</string>
+    <string name="package_name">it.d3rp4ul.thewallcontrol</string>
+    <string name="custom_url_scheme">it.d3rp4ul.thewallcontrol</string>
+</resources>

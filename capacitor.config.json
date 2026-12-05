@@ -1,0 +1,10 @@
+{
+  "appId": "it.d3rp4ul.thewallcontrol",
+  "appName": "The Wall Control",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

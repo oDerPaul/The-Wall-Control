@@ -1,6 +1,8 @@
-const META = require('./meta.js');
+// Werkseinstellungen – Main-Prozess (require) und Browser/Android (window.DEFAULTS, meta.js vorher laden).
+(function (root) {
+const META = typeof module !== 'undefined' && module.exports ? require('./meta.js') : root.META;
 
-module.exports = {
+const DEFAULTS = {
   audio: {
     deviceId: '__loopback__', // '__loopback__' = Windows System-Sound, '__none__' = aus, sonst Geräte-ID
     gain: 0,                  // Empfindlichkeit in dB (-24 … +24)
@@ -141,3 +143,7 @@ module.exports = {
     bounds: null,   // { x, y, width, height }
   },
 };
+
+if (typeof module !== 'undefined' && module.exports) module.exports = DEFAULTS;
+else root.DEFAULTS = DEFAULTS;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('bridge', {
+  platform: process.platform,   // 'win32' | 'linux' | 'darwin' (Web/Android: siehe src/shared/bridge-web.js)
   getSettings: () => ipcRenderer.invoke('settings:get'),
   set: (path, value) => ipcRenderer.send('settings:set', path, value),
   onSettings: (fn) => ipcRenderer.on('settings:changed', (_e, p, v) => fn(p, v)),
