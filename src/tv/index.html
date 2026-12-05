@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>The Wall Control</title>
+  <link rel="stylesheet" href="tv.css">
+</head>
+<body>
+  <!-- Ein-Bildschirm-Modus: Visual im Vollbild, Steuerung als Overlay (Fernbedienung / Touch / Web-Remote) -->
+  <canvas id="out"></canvas>
+
+  <div id="badge" class="badge"></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <div id="menu" class="menu" hidden>
+    <div class="menu-head">
+      <b>THE WALL <span>CONTROL</span></b>
+      <div id="menuStatus" class="menu-status"></div>
+    </div>
+    <div id="menuList" class="menu-list" role="menu"></div>
+    <div id="textEdit" class="text-edit" hidden>
+      <label>Text-Logo · Zeile 1<input type="text" id="teLine1" maxlength="40" enterkeyhint="next"></label>
+      <label>Zeile 2 (optional)<input type="text" id="teLine2" maxlength="60" enterkeyhint="done"></label>
+      <div class="te-buttons"><button id="teSave">Speichern</button><button id="teCancel">Abbrechen</button></div>
+    </div>
+    <div class="menu-foot">▲▼ wählen · ◀▶ ändern · OK auslösen · Zurück = schließen</div>
+  </div>
+
+  <div id="ctrlWrap" class="ctrl-wrap" hidden>
+    <button id="ctrlClose" class="ctrl-close">✕ Zurück zum Visual</button>
+    <iframe id="ctrlFrame" title="The Wall Control"></iframe>
+  </div>
+
+  <script src="../vendor/capacitor.js"></script>
+  <script src="../app-version.js"></script>
+  <script src="../shared/meta.js"></script>
+  <script src="../shared/defaults.js"></script>
+  <script src="../shared/textlogo.js"></script>
+  <script src="hub.js"></script>
+  <script src="../output/audio.js"></script>
+  <script src="../output/visuals.js"></script>
+  <script src="../output/visuals2.js"></script>
+  <script src="../output/visuals3.js"></script>
+  <script src="../output/logo.js"></script>
+  <script src="../output/output.js"></script>
+  <script src="tv.js"></script>
+</body>
+</html>

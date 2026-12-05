@@ -1,0 +1,61 @@
+/* The Wall Control – Android/TV-Oberfläche (Vollbild-Visual + Overlay) */
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; user-select: none; -webkit-user-select: none; }
+body { font-family: system-ui, Roboto, sans-serif; color: #e8ecf4; -webkit-tap-highlight-color: transparent; }
+canvas#out { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; touch-action: none; }
+
+.badge {
+  position: fixed; left: 50%; bottom: 5vh; transform: translateX(-50%);
+  padding: 12px 22px; border-radius: 12px; background: rgba(10, 12, 18, 0.82); border: 1px solid #2a3140;
+  font-size: clamp(14px, 1.6vw, 22px); text-align: center; line-height: 1.45; pointer-events: none;
+  transition: opacity 0.8s; opacity: 0;
+}
+.badge.show { opacity: 1; }
+.badge b { color: #00e5ff; }
+
+.toast {
+  position: fixed; left: 50%; top: 5vh; transform: translateX(-50%); max-width: 80vw;
+  padding: 12px 22px; border-radius: 12px; background: rgba(10, 12, 18, 0.9); border: 1px solid #00e5ff;
+  font-size: clamp(14px, 1.5vw, 20px); text-align: center; pointer-events: none;
+}
+
+.menu {
+  position: fixed; top: 0; bottom: 0; left: 0; width: min(520px, 92vw); box-sizing: border-box;
+  display: flex; flex-direction: column; background: rgba(9, 11, 16, 0.92); border-right: 1px solid #1f2633;
+  backdrop-filter: blur(6px); font-size: clamp(15px, 1.45vw, 21px);
+}
+.menu[hidden], .ctrl-wrap[hidden], .text-edit[hidden], .toast[hidden] { display: none; }
+.menu-head { padding: 18px 22px 10px; border-bottom: 1px solid #1f2633; }
+.menu-head b { font-size: 1.2em; letter-spacing: 0.08em; }
+.menu-head b span { color: #00e5ff; }
+.menu-status { margin-top: 6px; font-size: 0.8em; color: #8b95a8; font-variant-numeric: tabular-nums; }
+.menu-list { flex: 1; overflow-y: auto; padding: 8px 10px; scroll-behavior: smooth; }
+.menu-foot { padding: 10px 22px 14px; font-size: 0.72em; color: #6c7588; border-top: 1px solid #1f2633; }
+
+.item {
+  display: flex; align-items: center; gap: 10px; min-height: 2.4em; padding: 4px 12px; margin: 3px 0;
+  border-radius: 10px; border: 2px solid transparent; cursor: pointer;
+}
+.item.sel { border-color: #00e5ff; background: rgba(0, 229, 255, 0.1); }
+.item .lbl { flex: 1; color: #aeb6c6; }
+.item .val { font-weight: 600; text-align: right; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .arr { width: 1.6em; height: 1.6em; border-radius: 8px; border: 1px solid #2a3140; background: #141923; color: #e8ecf4; font-size: 0.9em; padding: 0; }
+.item.on .val { color: #34e07c; }
+.item.danger .val { color: #ff4a4a; }
+.item.danger.on { background: rgba(255, 0, 0, 0.25); }
+.item.action .lbl { color: #e8ecf4; font-weight: 600; }
+.item.info { cursor: default; }
+.item.info .val { font-weight: 500; color: #00e5ff; white-space: normal; text-align: right; font-size: 0.9em; }
+.sep { margin: 12px 12px 4px; font-size: 0.72em; letter-spacing: 0.12em; text-transform: uppercase; color: #59627a; }
+
+.text-edit { padding: 14px 22px; border-top: 1px solid #1f2633; display: grid; gap: 10px; }
+.text-edit label { display: grid; gap: 4px; font-size: 0.8em; color: #8b95a8; }
+.text-edit input { font-size: 1.15em; padding: 8px 10px; border-radius: 8px; border: 2px solid #2a3140; background: #0d1016; color: #fff; }
+.text-edit input:focus { border-color: #00e5ff; outline: none; }
+.te-buttons { display: flex; gap: 10px; }
+.te-buttons button { flex: 1; font-size: 1em; padding: 10px; border-radius: 8px; border: 2px solid #2a3140; background: #141923; color: #fff; }
+.te-buttons button:focus { border-color: #00e5ff; outline: none; }
+
+.ctrl-wrap { position: fixed; inset: 0; background: #0d0f14; display: flex; flex-direction: column; }
+.ctrl-close { flex: 0 0 auto; padding: 10px; font-size: 16px; font-weight: 600; background: #141923; color: #00e5ff; border: 0; border-bottom: 1px solid #1f2633; }
+.ctrl-close:focus { outline: 2px solid #00e5ff; }
+.ctrl-wrap iframe { flex: 1; border: 0; width: 100%; }

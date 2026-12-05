@@ -3,6 +3,10 @@
 (async function () {
   const { PRESETS, PALETTES, GENRES, SCENE_SLOTS } = window.META;
   const bridge = window.bridge;
+  // Plattform: win32 / linux (Electron) · android (TV-App) · remote (Browser im WLAN)
+  const PLATFORM = bridge.platform || 'win32';
+  const IS_WEB = PLATFORM === 'android' || PLATFORM === 'remote';
+  document.documentElement.classList.toggle('web', IS_WEB);   // .electron-only wird ausgeblendet
   const S = await bridge.getSettings();
   const $ = (id) => document.getElementById(id);
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -1017,8 +1021,8 @@
     const sel = $('device');
     sel.innerHTML = '';
     const opts = [
-      { id: '__loopback__', label: '🔊 System-Sound (Windows-Loopback)' },
-      { id: 'default', label: '🎤 Standard-Aufnahmegerät' },
+      ...(IS_WEB ? [] : [{ id: '__loopback__', label: PLATFORM === 'win32' ? '🔊 System-Sound (Windows-Loopback)' : '🔊 System-Sound (PulseAudio/PipeWire-Monitor)' }]),
+      { id: 'default', label: IS_WEB ? '🎤 Mikrofon / USB-Audio (Standard)' : '🎤 Standard-Aufnahmegerät' },
       ...devices.filter((d) => d.id !== 'default').map((d) => ({ id: d.id, label: '🎤 ' + d.label })),
       { id: '__none__', label: '⛔ Kein Audio' },
     ];
@@ -1551,6 +1555,7 @@
   document.querySelectorAll('#about a[data-url]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); bridge.openUrl(a.dataset.url); }; });
 
   // ------------------------------------------------------------ Init
+  if (IS_WEB) $('outTitle').textContent = 'Output / Performance';
   initAccordions();
   ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings'].forEach(refresh);
   renderGenres();

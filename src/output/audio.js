@@ -52,7 +52,17 @@ class AudioEngine {
     try {
       let stream;
       const proc = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-      if (deviceId === '__loopback__') {
+      const platform = (window.bridge && window.bridge.platform) || 'win32';
+      let monitorLabel = '';
+      if (deviceId === '__loopback__' && platform !== 'win32') {
+        // Linux: System-Sound = „Monitor of …“-Quelle von PulseAudio/PipeWire (falls vorhanden), sonst Standard-Eingang.
+        // Android/Web: kein Loopback möglich → Standard-Mikrofon.
+        const mon = platform === 'linux' ? await AudioEngine.findMonitor() : null;
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { ...proc, channelCount: { ideal: 2 }, ...(mon ? { deviceId: { exact: mon.deviceId } } : {}) }, video: false,
+        });
+        monitorLabel = mon ? 'System-Sound (' + mon.label + ')' : '';
+      } else if (deviceId === '__loopback__') {
         stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
         // Video wird nicht gebraucht – sofort beenden, spart CPU/GPU
         for (const t of stream.getVideoTracks()) { t.stop(); stream.removeTrack(t); }
@@ -83,7 +93,7 @@ class AudioEngine {
 
       this.bandCache.clear();
       const track = stream.getAudioTracks()[0];
-      this.label = deviceId === '__loopback__' ? 'System-Sound (Loopback)' : (track.label || 'Audio-Eingang');
+      this.label = monitorLabel || (deviceId === '__loopback__' && platform === 'win32' ? 'System-Sound (Loopback)' : (track.label || 'Audio-Eingang'));
       track.addEventListener('ended', () => {
         if (this.stream === stream) { this.state = 'error'; this.error = 'Audioquelle wurde beendet'; }
       });
@@ -108,6 +118,22 @@ class AudioEngine {
   }
 
   tap() { this.tapPending = true; }
+
+  // Linux: PulseAudio/PipeWire stellen den Ausgang als „Monitor of …“-Eingang bereit.
+  // Gerätenamen gibt es erst nach einer Freigabe → ggf. kurz den Standard-Eingang öffnen.
+  static async findMonitor() {
+    const find = async () => (await navigator.mediaDevices.enumerateDevices())
+      .find((d) => d.kind === 'audioinput' && /^monitor of|\.monitor$/i.test(d.label || ''));
+    try {
+      let m = await find();
+      if (!m) {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        s.getTracks().forEach((t) => t.stop());
+        m = await find();
+      }
+      return m || null;
+    } catch (_) { return null; }
+  }
 
   // ---------------------------------------------------------------- Analyse
   binRange(f0, f1) {

@@ -17,15 +17,21 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
+// Linux-AppImage: Chromes SUID-Sandbox ist im AppImage nicht nutzbar und neuere Distros (Ubuntu 24.04+)
+// blockieren unprivilegierte User-Namespaces → ohne diesen Schalter startet die App dort gar nicht.
+// Die App lädt ausschließlich eigene lokale Dateien.
+if (process.platform === 'linux' && process.env.APPIMAGE) app.commandLine.appendSwitch('no-sandbox');
+
 // Test-/Diagnose-Instanz mit eigenem Einstellungsordner (stört eine laufende Show-Instanz nicht)
 if (process.env.LEDWALL_USERDATA) app.setPath('userData', process.env.LEDWALL_USERDATA);
 
 // ---------------------------------------------------------------- Datenordner
-// Portable EXE: Einstellungen + Logos liegen neben der EXE („The-Wall-Control-Data“) → wandern mit (USB-Stick).
-// Sonst: %APPDATA%/The Wall Control. Test-Instanz: LEDWALL_USERDATA.
+// Portable EXE / Linux-AppImage: Einstellungen + Logos liegen neben der Datei („The-Wall-Control-Data“) → wandern mit (USB-Stick).
+// Sonst: %APPDATA%/The Wall Control bzw. ~/.config/The Wall Control. Test-Instanz: LEDWALL_USERDATA.
+const PORTABLE_DIR = process.env.PORTABLE_EXECUTABLE_DIR || (process.env.APPIMAGE ? path.dirname(process.env.APPIMAGE) : '');
 function resolveDataDir() {
   if (process.env.LEDWALL_USERDATA) return process.env.LEDWALL_USERDATA;
-  const pdir = process.env.PORTABLE_EXECUTABLE_DIR;
+  const pdir = PORTABLE_DIR;
   if (pdir) {
     const d = path.join(pdir, 'The-Wall-Control-Data');
     try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch (_) { /* schreibgeschützt → AppData */ }
@@ -316,7 +322,7 @@ function setupIpc() {
   // Links aus dem About-Dialog im Standard-Browser öffnen (nur http/https)
   const LINKS = ['https://github.com/oDerPaul', 'https://d3rp4ul.it', 'https://github.com/oDerPaul/The-Wall-Control'];
   ipcMain.on('openUrl', (_e, url) => { if (LINKS.includes(String(url))) shell.openExternal(url); });
-  ipcMain.handle('app:info', () => ({ name: 'The Wall Control', version: app.getVersion(), dataDir: DATA_DIR, portable: !!process.env.PORTABLE_EXECUTABLE_DIR }));
+  ipcMain.handle('app:info', () => ({ name: 'The Wall Control', version: app.getVersion(), dataDir: DATA_DIR, portable: !!PORTABLE_DIR, platform: process.platform }));
 
   ipcMain.on('win', (_e, action, arg) => {
     if (action === 'controlFullscreen') {
@@ -335,7 +341,11 @@ function setupIpc() {
       outputWin.setBounds({ x: b.x, y: b.y, width: arg.w | 0, height: arg.h | 0 });
     } else if (action === 'display') {
       const d = screen.getAllDisplays()[arg];
-      if (d) outputWin.setBounds(d.bounds);
+      if (d) {
+        outputWin.setBounds(d.bounds);
+        // Linux (v. a. Wayland) ignoriert Fensterpositionen teilweise → echtes Vollbild erzwingen
+        if (process.platform === 'linux') outputWin.setFullScreen(true);
+      }
     } else if (action === 'center') {
       outputWin.center();
     }
@@ -351,9 +361,10 @@ app.whenReady().then(() => {
   ses.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'display-capture', 'audioCapture', 'midi', 'midiSysex'].includes(perm)));
   ses.setPermissionCheckHandler(() => true);
   // System-Sound (WASAPI-Loopback): getDisplayMedia ohne Picker beantworten
+  // (nur Windows – unter Linux nimmt audio.js stattdessen die „Monitor of …“-Quelle von PulseAudio/PipeWire)
   ses.setDisplayMediaRequestHandler((_req, cb) => {
     desktopCapturer.getSources({ types: ['screen'] })
-      .then((sources) => cb({ video: sources[0], audio: 'loopback' }))
+      .then((sources) => cb(process.platform === 'win32' ? { video: sources[0], audio: 'loopback' } : { video: sources[0] }))
       .catch(() => cb({}));
   });
 
