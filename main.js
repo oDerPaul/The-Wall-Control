@@ -5,10 +5,13 @@
 
 const { app, BrowserWindow, ipcMain, dialog, screen, session, desktopCapturer, Menu, shell } = require('electron');
 const path = require('path');
+const os = require('os');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const META = require('./src/shared/meta.js');
 const DEFAULTS = require('./src/shared/defaults.js');
+const Spout = require('./src/main/spout.js');
+const { Net } = require('./src/main/net.js');
 
 // Output muss auch weiterlaufen, wenn es verdeckt / im Hintergrund ist (Resolume Window Capture!)
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -40,6 +43,8 @@ function resolveDataDir() {
 }
 const DATA_DIR = resolveDataDir();
 const LOGO_DIR = path.join(DATA_DIR, 'logos');
+const CLIP_DIR = path.join(DATA_DIR, 'clips');
+const CLIP_COPY_MAX = 200 * 1024 * 1024;   // größere Videos bleiben an ihrem Ort
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -51,31 +56,40 @@ const APP_ICON = path.join(__dirname, 'build', 'icon.png');
 let settings;
 let controlWin = null;
 let outputWin = null;
+let net = null;           // LAN-Sync und Art-Net
+let spout = null;         // laufende Spout-Ausgabe (dann rendert das Output-Fenster unsichtbar)
+let spoutError = '';      // Grund, warum Spout trotz Schalter nicht läuft
+let spoutReloads = 0;
 let saveTimer = null;
 let boundsTimer = null;
 
 // ---------------------------------------------------------------- Settings
 const settingsFile = () => path.join(DATA_DIR, 'settings.json');
 
-// Logo-Datei in den Datenordner kopieren (Logos bleiben erhalten, auch wenn das Original verschoben wird)
-function storeLogo(src) {
+// Datei in den Datenordner kopieren (Logos/Clips bleiben erhalten, auch wenn das Original verschoben wird)
+const storeLogo = (src) => storeFile(src, LOGO_DIR);
+function storeClip(src) {
+  try { if (fs.statSync(src).size > CLIP_COPY_MAX) return src; } catch (_) { return src; }
+  return storeFile(src, CLIP_DIR);
+}
+function storeFile(src, dir) {
   try {
-    if (path.dirname(path.resolve(src)).toLowerCase() === path.resolve(LOGO_DIR).toLowerCase()) return src;
-    fs.mkdirSync(LOGO_DIR, { recursive: true });
-    const ext = path.extname(src), base = path.basename(src, ext).replace(/[^\w\-. ]+/g, '_').slice(0, 60) || 'logo';
-    let dst = path.join(LOGO_DIR, base + ext), n = 2;
+    if (path.dirname(path.resolve(src)).toLowerCase() === path.resolve(dir).toLowerCase()) return src;
+    fs.mkdirSync(dir, { recursive: true });
+    const ext = path.extname(src), base = path.basename(src, ext).replace(/[^\w\-. ]+/g, '_').slice(0, 60) || 'datei';
+    let dst = path.join(dir, base + ext), n = 2;
     while (fs.existsSync(dst)) {
       if (fs.statSync(dst).size === fs.statSync(src).size) return dst;   // schon übernommen
-      dst = path.join(LOGO_DIR, `${base}-${n++}${ext}`);
+      dst = path.join(dir, `${base}-${n++}${ext}`);
     }
     fs.copyFileSync(src, dst);
     return dst;
   } catch (_) { return src; }
 }
 // gespeicherten Pfad auflösen (z. B. nach Umzug der portablen EXE auf einen anderen Laufwerksbuchstaben)
-function resolveLogoPath(p) {
+function resolvePath(p, dir) {
   if (p && fs.existsSync(p)) return p;
-  const alt = p && path.join(LOGO_DIR, path.basename(p));
+  const alt = p && path.join(dir, path.basename(p));
   return alt && fs.existsSync(alt) ? alt : null;
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -118,7 +132,7 @@ function loadSettings() {
   const common = (it) => logoCommon(it, groupIds);
   const isText = (it) => it && it.type === 'text' && it.id;
   s.logo.items = (s.logo.items || [])
-    .map((it) => (isText(it) || !it ? it : { ...it, path: resolveLogoPath(it.path) }))
+    .map((it) => (isText(it) || !it ? it : { ...it, path: resolvePath(it.path, LOGO_DIR) }))
     .filter((it) => isText(it) || (it && it.path))
     .map((it) => (isText(it) ? it : { ...it, path: storeLogo(it.path) }))
     .map((it) => (isText(it)
@@ -133,10 +147,31 @@ function loadSettings() {
   s.videos.items = (Array.isArray(s.videos.items) ? s.videos.items : [])
     .filter((v) => v && v.path && fs.existsSync(v.path))
     .map((v) => ({ path: v.path, name: v.name || path.basename(v.path), url: pathToFileURL(v.path).href, on: v.on !== false }));
+  // Meme-/Clip-Overlays
+  s.clips.items = (Array.isArray(s.clips.items) ? s.clips.items : [])
+    .map((c) => (c && c.id && c.path ? { ...c, path: resolvePath(c.path, CLIP_DIR) } : null))
+    .filter((c) => c && c.path)
+    .map((c) => clipItem(c.path, c));
   if (!isObj(s.visual.presetCfg)) s.visual.presetCfg = {};
   s.master.blackout = false; // nie im Blackout starten
+  s.master.filter = 1;       // … und nie mit zugedrehtem Filter
+  // LED-Decke
+  if (!['wall', 'ceiling'].includes(s.surface)) s.surface = 'wall';
+  if (!isObj(s.ceiling)) s.ceiling = clone(DEFAULTS.ceiling);
+  if (!META.CEILING.PRESETS.some((p) => p.id === s.ceiling.preset)) s.ceiling.preset = DEFAULTS.ceiling.preset;
+  for (const k of ['auto', 'presetCfg']) if (!isObj(s.ceiling[k])) s.ceiling[k] = {};
+  s.ceiling.shots = META.CEILING.SHOTS.map((_, i) => META.CEILING.cleanShot((s.ceiling.shots || [])[i], i));
+  for (const [k, clean] of Object.entries(NET_CLEAN)) s[k] = clean(isObj(s[k]) ? s[k] : {});
+  if (!isObj(s.output.spout)) s.output.spout = clone(DEFAULTS.output.spout);
+  s.output.spout.name = Spout.cleanName(s.output.spout.name);
+  s.output.spout.width = Spout.cleanSize(s.output.spout.width, DEFAULTS.output.spout.width);
+  s.output.spout.height = Spout.cleanSize(s.output.spout.height, DEFAULTS.output.spout.height);
   return s;
 }
+
+const NET_CLEAN = { sync: META.NET.cleanSync, artnet: META.NET.cleanArtnet, room: META.ROOM.clean };
+
+const clipItem = (p, c) => ({ ...META.CLIPS.clean(c), path: p, url: pathToFileURL(p).href, kind: META.CLIPS.kindOf(p) });
 
 // Einheitliche Logo-Felder (Rolle, Chroma-Key, eigene Effekte …) – auch für Altdaten
 const FX_KEYS = ['bounce', 'flash', 'strobe', 'rgb', 'echo', 'scan', 'flip', 'wobble', 'shake', 'pixel', 'slice', 'outline', 'split'];
@@ -187,7 +222,98 @@ function setPath(obj, p, value) {
 }
 
 // ---------------------------------------------------------------- Fenster
+// Spout aktiv (nur Windows) → unsichtbares Offscreen-Fenster mit Spout-Sender, sonst das sichtbare Output-Fenster.
 function createOutput() {
+  if (Spout.supported && settings.output.spout.enabled && !spoutError) {
+    if (Spout.load()) { createSpoutOutput(); return; }
+    spoutError = Spout.loadError();
+  }
+  createWindowOutput();
+}
+
+// Spout-Auflösung: an der Wand frei wählbar, an der Decke durch Streifen × LEDs vorgegeben
+function spoutSize() {
+  if (settings.surface === 'ceiling') { const c = META.CEILING.size(settings.ceiling); return { width: c.w, height: c.h }; }
+  return { width: settings.output.spout.width, height: settings.output.spout.height };
+}
+function resizeSpout() {
+  if (!spout || !outputWin) return;
+  const { width, height } = spoutSize();
+  outputWin.setContentSize(width, height);
+}
+
+function createSpoutOutput() {
+  const cfg = settings.output.spout;
+  const size = spoutSize();
+  const win = new BrowserWindow({
+    title: OUTPUT_TITLE,
+    show: false,
+    frame: false,
+    useContentSize: true,
+    enableLargerThanScreen: true,
+    width: size.width,
+    height: size.height,
+    backgroundColor: '#000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: false,
+      backgroundThrottling: false,
+      offscreen: { useSharedTexture: true, deviceScaleFactor: 1 },   // 1:1 – unabhängig von der Windows-Skalierung
+    },
+  });
+  outputWin = win;
+  win.setContentSize(size.width, size.height);   // sonst begrenzt Windows die Höhe auf den Arbeitsbereich
+  spout = Spout.attach(win, cfg, {
+    info: (d) => { if (outputWin === win) sendTo(controlWin, 'spout:info', { supported: true, ...d }); },
+    preview: (f) => { if (outputWin === win) sendTo(controlWin, 'spout:preview', f); },
+    fail: (text) => {
+      if (outputWin !== win) return;
+      console.error('Spout:', text);
+      spoutError = text;
+      rebuildOutput();
+    },
+  });
+  win.on('closed', () => { if (outputWin === win) { outputWin = null; spout = null; } });
+  // Unsichtbares Fenster: ein Absturz fiele sonst erst auf der Wand auf → selbst neu laden
+  win.webContents.on('render-process-gone', () => {
+    if (outputWin !== win || spoutReloads >= 5) return;
+    spoutReloads++;
+    setTimeout(() => { if (outputWin === win && !win.isDestroyed()) win.webContents.reload(); }, 500);
+    setTimeout(() => { spoutReloads = 0; }, 60000);
+  });
+  pipeConsole(win, 'output');
+  win.loadFile(path.join(__dirname, 'src/output/index.html'));
+}
+
+// Output in der aktuell gewählten Betriebsart neu aufbauen (Fenster ↔ Spout)
+function rebuildOutput() {
+  clearTimeout(boundsTimer);
+  const old = outputWin;
+  if (spout) spout.stop();
+  spout = null;
+  outputWin = null;
+  if (old && !old.isDestroyed()) old.destroy();
+  createOutput();
+  sendTo(controlWin, 'spout:info', spoutInfo());
+}
+
+const spoutInfo = () => ({ supported: Spout.supported, active: !!spout, name: settings.output.spout.name, fps: 0, width: 0, height: 0, error: spoutError });
+
+function applySpoutSetting(p) {
+  const cfg = settings.output.spout;
+  if (p === 'output.spout.enabled') {
+    spoutError = '';
+    spoutReloads = 0;
+    if (!!cfg.enabled !== !!spout) rebuildOutput();
+    else sendTo(controlWin, 'spout:info', spoutInfo());
+  } else if (!spout) return;
+  else if (p === 'output.spout.name') spout.rename(cfg.name);
+  else if (p === 'output.spout.preview') spout.setPreview(cfg.preview);
+  else if (p === 'output.spout.width' || p === 'output.spout.height') resizeSpout();
+}
+
+function createWindowOutput() {
   const b = settings.output.bounds;
   const valid = b && screen.getAllDisplays().some((d) => {
     const r = d.bounds;
@@ -224,7 +350,8 @@ function createOutput() {
   };
   outputWin.on('move', storeBounds);
   outputWin.on('resize', storeBounds);
-  outputWin.on('closed', () => { outputWin = null; });
+  const win = outputWin;
+  outputWin.on('closed', () => { if (outputWin === win) outputWin = null; });   // beim Umschalten auf Spout existiert schon das neue
   pipeConsole(outputWin, 'output');
 }
 
@@ -269,13 +396,52 @@ function sendTo(win, channel, ...args) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
 }
 
+// Netzwerk-Einstellung ändern: immer bereinigt speichern und den gültigen Wert an alle Fenster zurückmelden
+function setNet(part, p, value, sender) {
+  const cur = clone(settings[part]);
+  const key = p.split('.')[1];
+  cur[key] = value;
+  const next = NET_CLEAN[part](cur);
+  if (part === 'room') next.rev = settings.room.rev + 1;
+  settings[part] = next;
+  saveSoon();
+  for (const w of [outputWin, controlWin]) {
+    if (w && !w.isDestroyed() && (w.webContents !== sender || next[key] !== value)) w.webContents.send('settings:changed', p, next[key]);
+  }
+  net.apply();
+}
+
+// ---------------------------------------------------------------- CPU-Auslastung (ganzer Rechner) fürs Control-Fenster
+function watchCpu() {
+  const sum = () => os.cpus().reduce((a, c) => {
+    const t = c.times, all = t.user + t.nice + t.sys + t.idle + t.irq;
+    return [a[0] + all, a[1] + t.idle];
+  }, [0, 0]);
+  let last = sum();
+  app.getAppMetrics();                       // erster Aufruf setzt nur den Startpunkt der Messung
+  setInterval(() => {
+    const now = sum(), all = now[0] - last[0], idle = now[1] - last[1];
+    last = now;
+    if (all <= 0 || (settings.ui.view || {}).cpu === false) return;
+    const own = app.getAppMetrics().reduce((s, p) => s + p.cpu.percentCPUUsage, 0);
+    sendTo(controlWin, 'sys', { cpu: Math.min(100, Math.max(0, 100 * (1 - idle / all))), app: Math.min(100, own) });
+  }, 1000);
+}
+
 // ---------------------------------------------------------------- IPC
 function setupIpc() {
   ipcMain.handle('settings:get', () => settings);
 
   ipcMain.on('settings:set', (e, p, value) => {
+    const part = p.split('.')[0];
+    if (NET_CLEAN[part] && p !== part) { setNet(part, p, value, e.sender); return; }
+    if (p === 'output.spout.name') value = Spout.cleanName(value);
+    else if (p === 'output.spout.width' || p === 'output.spout.height') value = Spout.cleanSize(value, 1080);
     setPath(settings, p, value);
     saveSoon();
+    net.changed(p);
+    if (p.startsWith('output.spout.') && Spout.supported) applySpoutSetting(p);
+    else if (p === 'surface' || /^ceiling\.(strips|px|orient)$/.test(p)) resizeSpout();
     if (p === 'output.alwaysOnTop' && outputWin) outputWin.setAlwaysOnTop(!!value, 'screen-saver');
     for (const w of [outputWin, controlWin]) {
       if (w && !w.isDestroyed() && w.webContents !== e.sender) w.webContents.send('settings:changed', p, value);
@@ -283,16 +449,16 @@ function setupIpc() {
   });
 
   // Control → Output: Befehle (Tap, Next, Prev, Audio neu laden …)
-  ipcMain.on('cmd', (_e, name, arg) => sendTo(outputWin, 'cmd', name, arg));
+  ipcMain.on('cmd', (_e, name, arg) => { if (!net.cmd(name, arg)) sendTo(outputWin, 'cmd', name, arg); });
 
   // Output → Control: Pegel, FPS, Geräteliste …
-  ipcMain.on('status', (_e, data) => sendTo(controlWin, 'status', data));
+  ipcMain.on('status', (_e, data) => { if (!net.status(data)) sendTo(controlWin, 'status', data); });
 
   ipcMain.handle('logo:pick', async () => {
     const r = await dialog.showOpenDialog(controlWin, {
       title: 'Logo(s) laden',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'] }],
+      filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'apng', 'bmp', 'svg'] }],
     });
     if (r.canceled) return [];
     return r.filePaths.map((orig) => {
@@ -310,6 +476,19 @@ function setupIpc() {
     if (r.canceled) return [];
     return r.filePaths.map((p) => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href, on: true }));
   });
+
+  ipcMain.handle('clip:pick', async () => {
+    const r = await dialog.showOpenDialog(controlWin, {
+      title: 'Clips / Memes laden',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'GIFs, Videos, Bilder', extensions: Object.values(META.CLIPS.EXT).flat() }],
+    });
+    if (r.canceled) return [];
+    const id = Date.now().toString(36);
+    return r.filePaths.map((orig, i) => clipItem(storeClip(orig), { id: `clip${id}${i}`, name: path.basename(orig, path.extname(orig)) }));
+  });
+
+  ipcMain.handle('spout:get', spoutInfo);
 
   ipcMain.handle('displays:get', () =>
     screen.getAllDisplays().map((d, i) => ({
@@ -329,6 +508,7 @@ function setupIpc() {
       if (controlWin) controlWin.setFullScreen(!controlWin.isFullScreen());
       return;
     }
+    if (spout) return;   // Offscreen-Ausgabe hat kein sichtbares Fenster
     if (action === 'show') {
       if (!outputWin) createOutput();
       outputWin.show();
@@ -368,9 +548,22 @@ app.whenReady().then(() => {
       .catch(() => cb({}));
   });
 
+  net = new Net({
+    settings: () => settings,
+    toOutput: (...a) => sendTo(outputWin, ...a),
+    toControl: (...a) => sendTo(controlWin, ...a),
+    // Raum-Einmessung vom anderen Rechner übernehmen
+    adoptRoom: (room) => {
+      settings.room = room;
+      saveSoon();
+      for (const w of [outputWin, controlWin]) sendTo(w, 'settings:changed', 'room', room);
+    },
+  });
   setupIpc();
   createOutput();
   createControl();
+  net.apply();
+  watchCpu();
 
   // Diagnose: LEDWALL_SHOT=<ordner> → nach einigen Sekunden Screenshots beider Fenster speichern und beenden
   const shotDir = process.env.LEDWALL_SHOT;
@@ -417,6 +610,7 @@ app.on('second-instance', () => {
 
 app.on('before-quit', () => {
   clearTimeout(saveTimer);
+  if (net) net.stop();
   if (settings) saveNow();
 });
 

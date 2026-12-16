@@ -46,8 +46,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
-    <!-- Läuft auch auf TV-Boxen ohne Touchscreen / Mikrofon -->
+    <!-- Läuft auch auf TV-Boxen ohne Touchscreen / Mikrofon und auf Handys im Hochformat -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
 </manifest>

@@ -32,6 +32,7 @@ npm-debug.log*
 **/settings.json.*
 **/logos/
 **/videos/
+**/clips/
 userdata/
 test-data/
 *.bak

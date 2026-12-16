@@ -12,10 +12,20 @@ contextBridge.exposeInMainWorld('bridge', {
   status: (data) => ipcRenderer.send('status', data),
   onStatus: (fn) => ipcRenderer.on('status', (_e, d) => fn(d)),
 
+  // Netzwerk: Werte von Master/GrandMA (Output), Status (Control), Raum-Übergabe
+  onNet: (fn) => ipcRenderer.on('net', (_e, d) => fn(d)),
+  onNetInfo: (fn) => ipcRenderer.on('net:info', (_e, d) => fn(d)),
+  onSys: (fn) => ipcRenderer.on('sys', (_e, d) => fn(d)),
+  onNetScene: (fn) => ipcRenderer.on('net:scene', (_e, i) => fn(i)),
+
   pickLogos: () => ipcRenderer.invoke('logo:pick'),
   pickVideos: () => ipcRenderer.invoke('video:pick'),
+  pickClips: () => ipcRenderer.invoke('clip:pick'),
   appInfo: () => ipcRenderer.invoke('app:info'),
   openUrl: (url) => ipcRenderer.send('openUrl', url),
   getDisplays: () => ipcRenderer.invoke('displays:get'),
+  spoutInfo: () => ipcRenderer.invoke('spout:get'),
+  onSpoutInfo: (fn) => ipcRenderer.on('spout:info', (_e, d) => fn(d)),
+  onSpoutPreview: (fn) => ipcRenderer.on('spout:preview', (_e, f) => fn(f)),
   win: (action, arg) => ipcRenderer.send('win', action, arg),
 });

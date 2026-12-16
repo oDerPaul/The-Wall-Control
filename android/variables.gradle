@@ -1,7 +1,8 @@
 ext {
     minSdkVersion = 26
     compileSdkVersion = 37
-    targetSdkVersion = 37
+    // 36 statt 37: Ab 37 verlangt Android 17 eine eigene Freigabe fürs lokale Netz, ohne die die Web-Remote nicht erreichbar ist
+    targetSdkVersion = 36
     androidxActivityVersion = '1.13.0'
     androidxAppCompatVersion = '1.8.0'
     androidxCoordinatorLayoutVersion = '1.3.0'

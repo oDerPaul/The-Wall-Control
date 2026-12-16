@@ -1,6 +1,180 @@
 // Gemeinsame Definitionen für Main-Prozess, Output- und Control-Fenster.
 (function (root) {
+  // ------------------------------------------------------------ LED-Decke (parallele Streifen)
+  const num = (v, lo, hi, d) => (v !== null && v !== '' && Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
+  const DIR2 = ['vorne → hinten', 'hinten → vorne'];
+  const CEILING = {
+    // Auswahl per id (nicht per Position) – die Liste darf später umsortiert werden. p1opts = Auswahl statt Regler
+    PRESETS: [
+      // Klassiker & Beat-Action
+      { id: 'comet',     name: 'Meteor-Lauflicht',   p1: 'Richtung',        p1opts: [...DIR2, 'Mitte → außen', 'wechselnd'] },
+      { id: 'eq',        name: 'Decken-Equalizer',   p1: 'Frequenzen',      p1opts: ['Bass → Höhen', 'Bass in der Mitte'] },
+      { id: 'waves',     name: 'Quer-Scanner',       p1: 'Bewegung',        p1opts: ['Pendeln', 'Durchlaufend', 'Mitte → außen', 'Sinus-Welle'] },
+      { id: 'radar',     name: 'Decken-Radar',       p1: 'Strahlen',        p1opts: ['1 Strahl', '2 Strahlen', '3 Strahlen', '4 Strahlen'] },
+      { id: 'storm',     name: 'Strip-Gewitter',     p1: 'Verteilung',      p1opts: ['zufällig', 'symmetrisch', 'Hälften im Wechsel'] },
+      // Große Geometrie & Raum
+      { id: 'triangles', name: 'Riesen-Dreiecke',    p1: 'Form',            p1opts: ['Dreieck', 'Viereck', 'Fünfeck', 'Sechseck'] },
+      { id: 'tunnel',    name: 'Punkt-Tunnel',       p1: 'Richtung',        p1opts: [...DIR2, 'gegenläufig'] },
+      { id: 'grid',      name: 'Laser-Gitter',       p1: 'Streifen-Raster', p1opts: ['jeder 2.', 'jeder 3.', 'jeder 4.', 'jeder 5.', 'jeder 6.'] },
+      { id: 'diamonds',  name: 'Rauten & Ringe',     p1: 'Form',            p1opts: ['Rauten', 'Ringe', 'im Wechsel'] },
+      { id: 'chevron',   name: 'Pfeil-Flug',         p1: 'Richtung',        p1opts: [...DIR2, 'abwechselnd'] },
+      { id: 'zipper',    name: 'Reißverschluss',     p1: 'Bahnen je Zahn',  p1opts: ['1', '2', '3', '4'] },
+      { id: 'helix',     name: 'DNA-Helix',          p1: 'Windungen',       p1opts: ['1', '1,5', '2', '2,5'] },
+      // Autoscooter / RGB (bei Einzel- und eigenen Farben gelten immer diese)
+      { id: 'chaser',    name: 'Autoscooter-Chaser', p1: 'Farben',          p1opts: ['Regenbogen', 'Rot · Grün · Blau', 'Palette'] },
+      { id: 'colorpop',  name: 'Color-Pop',          p1: 'Farben',          p1opts: ['Knallbunt', 'Palette'] },
+      { id: 'plasma',    name: 'RGB-Plasma',         p1: 'Farben',          p1opts: ['Regenbogen', 'Palette'] },
+      // Ruhig & Retro
+      { id: 'tetris',    name: 'Decken-Tetris',      p1: 'Farben',          p1opts: ['Palette', 'Knallbunt'] },
+      { id: 'snow',      name: 'Schneefall',         p1: 'Richtung',        p1opts: [...DIR2, 'kreuz und quer'] },
+      { id: 'flow',      name: 'Ambient-Flow' },
+    ],
+    CALM: ['flow', 'snow', 'tetris'],     // für ruhige Passagen wählbar
+    SHOT_TYPES: [['beam', 'Balken-Schuss'], ['lightning', 'Gewitter'], ['strips', 'Einzelstreifen-Blitze'], ['strobe', 'Multi-Color-Burst']],
+    SHOT_DIRS: [['fwd', 'vorne → hinten'], ['rev', 'hinten → vorne'], ['out', 'Mitte → außen']],
+    SHOTS: [   // Werkseinstellung der 8 Flash-Slots
+      { name: 'Beam vor',      type: 'beam',      dir: 'fwd', width: 0.25, speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
+      { name: 'Beam zurück',   type: 'beam',      dir: 'rev', width: 0.25, speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
+      { name: 'Beam Mitte',    type: 'beam',      dir: 'out', width: 0.2,  speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
+      { name: 'Beam weiß',     type: 'beam',      dir: 'fwd', width: 0.12, speed: 0.75, color: 'white',   amount: 0.5, dur: 1 },
+      { name: 'Gewitter',      type: 'lightning', dir: 'fwd', width: 0.25, speed: 0.5,  color: 'white',   amount: 0.5, dur: 1.2 },
+      { name: 'Gewitter bunt', type: 'lightning', dir: 'fwd', width: 0.25, speed: 0.5,  color: 'multi',   amount: 0.5, dur: 1.2 },
+      { name: 'Streifen bunt', type: 'strips',    dir: 'fwd', width: 0.25, speed: 0.5,  color: 'multi',   amount: 0.3, dur: 0.8 },
+      { name: 'Color-Burst',   type: 'strobe',    dir: 'fwd', width: 0.25, speed: 0.5,  color: 'multi',   amount: 0.8, dur: 0.8 },
+    ],
+    // Regler 0…1 → Sekunden, die ein Balken über die ganze Decke braucht (2 s … 0,1 s)
+    beamTime: (speed) => 2 * Math.pow(0.05, num(speed, 0, 1, 0.5)),
+    cleanShot(s, i) {
+      const d = CEILING.SHOTS[i];
+      if (!s || typeof s !== 'object') return { ...d };
+      const has = (list, v) => list.some(([k]) => k === v);
+      return {
+        name: String(s.name || d.name).slice(0, 24),
+        type: has(CEILING.SHOT_TYPES, s.type) ? s.type : d.type,
+        dir: has(CEILING.SHOT_DIRS, s.dir) ? s.dir : d.dir,
+        width: num(s.width, 0, 1, d.width),
+        speed: num(s.speed, 0, 1, d.speed),
+        amount: num(s.amount, 0, 1, d.amount),
+        dur: num(s.dur, 0.2, 5, d.dur),
+        color: ['current', 'white', 'multi'].includes(s.color) || /^#[0-9a-f]{6}$/i.test(s.color || '') ? s.color : d.color,
+      };
+    },
+    // Maße: L = LEDs je Streifen, N = Streifen, w × h = Ausgabesignal (jeder Streifen 16 px breit, leicht zu mappen)
+    size(c) {
+      const L = Math.round(num(c && c.px, 16, 2048, 640)), N = Math.round(num(c && c.strips, 1, 64, 24));
+      const vert = !!c && c.orient === 'v';
+      return { L, N, vert, w: vert ? N * 16 : L, h: vert ? L : N * 16 };
+    },
+  };
+
+  // ------------------------------------------------------------ Clip-/Meme-Overlays
+  const CLIPS = {
+    MODES: [['shot', 'One-Shot (läuft durch)'], ['hold', 'Halten'], ['toggle', 'An / Aus']],
+    EXT: { video: ['mp4', 'webm', 'm4v', 'mov', 'ogv'], anim: ['gif', 'webp', 'apng'], image: ['png', 'jpg', 'jpeg', 'bmp', 'svg'] },
+    kindOf(file) {
+      const e = String(file).split('.').pop().toLowerCase();
+      return Object.keys(CLIPS.EXT).find((k) => CLIPS.EXT[k].includes(e)) || 'image';
+    },
+    // alle Einstellungen eines Clips (ohne path/url), fehlende Werte aufgefüllt
+    clean(c) {
+      const k = c.key && typeof c.key === 'object' ? c.key : {};
+      return {
+        id: String(c.id),
+        name: String(c.name || 'Clip').slice(0, 60),
+        mode: CLIPS.MODES.some(([m]) => m === c.mode) ? c.mode : 'shot',
+        loops: Math.round(num(c.loops, 1, 20, 1)),        // One-Shot: so oft abspielen (GIF/Video)
+        dur: num(c.dur, 0.2, 30, 2),                      // One-Shot: Standzeit für Standbilder in Sekunden
+        fit: c.fit === 'cover' ? 'cover' : 'contain',
+        size: num(c.size, 0.05, 2, 1),
+        x: num(c.x, -1, 1, 0),
+        y: num(c.y, -1, 1, 0),
+        key: { on: !!k.on, color: /^#[0-9a-f]{6}$/i.test(k.color || '') ? k.color : '#00ff00', tol: num(k.tol, 0, 1, 0.35), soft: num(k.soft, 0, 1, 0.2) },
+        luma: !!c.luma,                                   // Schwarz → transparent
+        tint: num(c.tint, 0, 1, 0),
+        pixel: num(c.pixel, 0, 1, 0),
+        bounce: num(c.bounce, 0, 1, 0.3),
+      };
+    },
+  };
+
+  // ------------------------------------------------------------ Netzwerk: LAN-Sync und Art-Net (nur Desktop)
+  const int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
+  const ipList = (v) => String(v || '').split(/[\s,;]+/).filter((x) => /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split('.').every((n) => +n < 256));
+  const NET = {
+    LOST_MS: 3000,             // so lange ohne Daten → Signal gilt als verloren
+    ROLES: [['off', 'Aus'], ['master', 'Master (gibt vor)'], ['slave', 'Slave (folgt)']],
+    // DMX-Profil: 10 Kanäle ab der Startadresse
+    CHANNELS: [
+      ['Master-Dimmer', '0–255 = 0–100 %'],
+      ['Farbe übernehmen', 'ab 128 = an'],
+      ['Rot', '0–255'],
+      ['Grün', '0–255'],
+      ['Blau', '0–255'],
+      ['Flash', '0 Aus · 51 White Strobe · 102 Color Strobe · 153 Beat-Flash · 204 Decken-Flash 1'],
+      ['Blackout', 'ab 128 = schwarz'],
+      ['Szene', '0–15 keine · ab 16 je 30 Werte: Szene 1–8'],
+      ['Auto-Switch', '0–50 App entscheidet · 51–152 an · 153–255 Pause'],
+      ['Logo-Helligkeit', '0 = aus · 255 = 100 %'],
+    ],
+    FLASHES: ['', 'strobeWhite', 'strobeColor', 'beatFlash', 'shot'],
+    decode(c) {
+      const hex = (v) => (v & 255).toString(16).padStart(2, '0');
+      return {
+        dim: c[0] / 255,
+        color: c[1] > 127 ? '#' + hex(c[2]) + hex(c[3]) + hex(c[4]) : '',
+        fx: NET.FLASHES[Math.min(4, Math.floor(c[5] / 51))],
+        black: c[6] > 127,
+        scene: c[7] < 16 ? 0 : 1 + Math.floor((c[7] - 16) / 30),
+        auto: c[8] < 51 ? null : c[8] < 153,
+        logo: c[9] / 255,
+      };
+    },
+    cleanSync: (s) => ({
+      role: NET.ROLES.some(([r]) => r === s.role) ? s.role : 'off',
+      port: int(s.port, 1024, 65535, 6464),
+      target: ipList(s.target).slice(0, 8).join(', '),
+      colors: s.colors !== false, flashes: s.flashes !== false, genre: s.genre !== false, auto: !!s.auto, beat: !!s.beat,
+    }),
+    cleanArtnet: (a) => ({
+      on: !!a.on,
+      net: int(a.net, 0, 127, 0), subnet: int(a.subnet, 0, 15, 0), universe: int(a.universe, 0, 15, 0),
+      address: int(a.address, 1, 503, 1),
+      source: ipList(a.source)[0] || '',
+      forward: a.forward !== false,
+    }),
+  };
+
+  // ------------------------------------------------------------ Raum-Übergabe Wand ↔ Decke
+  const ROOM = {
+    TYPES: [['launch', 'Wand → Decke'], ['impact', 'Decke → Wand'], ['ping', 'Raum-Ping-Pong']],
+    PING_ROUNDS: 4,
+    // rev zählt Änderungen: Der Rechner mit dem höheren Stand gibt seine Einmessung an die anderen weiter
+    clean: (r) => ({
+      rev: int(r.rev, 0, 1e9, 0),
+      edge: r.edge === 'back' ? 'back' : 'front',            // an welchem Ende der Streifen die Wand steht
+      from: int(r.from, 1, 64, 1), to: int(r.to, 1, 64, 12),
+      spread: r.spread === 'fan' ? 'fan' : 'straight',
+      offset: int(r.offset, -100, 200, 0),                   // ms, die die Decke später (+) oder früher (−) kommt
+      speed: num(r.speed, 0, 1, 0.5), width: num(r.width, 0, 1, 0.35), power: num(r.power, 0, 1, 0.8),
+      drop: ['launch', 'impact', 'ping', 'random'].includes(r.drop) ? r.drop : '',
+      shots: r.shots !== false,
+    }),
+    // Zeitplan in ms ab dem Auslösen. Der Versatz verschiebt immer die Decke gegenüber der Wand, weil er den
+    // Laufzeitunterschied der beiden Signalwege ausgleicht – so passt ein Wert für beide Richtungen.
+    plan(type, speed, offset, bpm) {
+      const ceil = CEILING.beamTime(speed) * 1000, wall = Math.max(120, ceil * 0.4), beat = 60000 / (bpm > 0 ? num(bpm, 60, 220, 128) : 128);
+      const later = Math.max(0, offset), early = Math.max(0, -offset);
+      if (type === 'launch') return { ceil, wall, beat, wallAt: 0, ceilAt: Math.max(0, wall + offset) };
+      if (type === 'impact') return { ceil, wall, beat, wallAt: ceil + early, ceilAt: later };
+      return { ceil: beat, wall, beat, wallAt: early, ceilAt: later };
+    },
+  };
+
   const META = {
+    CLIPS,
+    NET,
+    ROOM,
+    CEILING,
     PRESETS: [
       { id: 'eq',         name: 'Balken-Equalizer' },
       { id: 'scanner',    name: 'Laser-Scanner' },

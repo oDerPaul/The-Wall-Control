@@ -3,6 +3,69 @@
 Alle nennenswerten Änderungen an **The Wall Control**. Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.0.0] – 2026-12-16
+
+Von der einzelnen LED-Wand zum ganzen Raum: native Spout-Ausgabe, LED-Decken-Modus, mehrere Rechner im Verbund und Steuerung vom Lichtpult.
+Einstellungen aus 1.x werden übernommen.
+
+### Neu – LED-Decke (Windows & Linux)
+- **Decken-Modus** für parallele LED-Streifen (Standard 24 × 640 LEDs, einstellbar), waagerecht oder senkrecht im Signal,
+  vorne/hinten vertauschbar. Über Spout kommt automatisch die passende Auflösung.
+- **18 eigene Decken-Presets**, jeweils mit Auswahl für Richtung, Form oder Farben, eigenem Auto-Switch und eigenen Reglern.
+- **8 Decken-Flashes** (Balken-Schuss, Gewitter, Einzelstreifen, Color-Burst) auf Pads und MIDI:
+  jeder Druck startet eine eigene Instanz, die immer bis zum Ende läuft.
+- In ruhigen Passagen blendet die Decke auf Wunsch auf Ambient-Flow, Schneefall oder Tetris über.
+
+### Neu – Clips & Memes (Windows & Linux, LED-Wand)
+- **Overlays** aus GIF, WebP, MP4, WebM und Bildern über Visual und Logo, auf Quick-Pads und MIDI-Tasten.
+  Je Clip: *One-Shot*, *Halten* oder *An/Aus*, Größe, Position, Chroma-Key, Schwarz → transparent, Einfärben, Retro-Pixel, Bass-Bounce.
+- Blackout bricht alle Clips ab. Dateien bis 200 MB werden in den Datenordner kopiert und wandern mit dem USB-Stick mit.
+
+### Neu – Mehrere Rechner (Windows & Linux)
+- **LAN-Sync** (Master/Slave, nur lokales Netz): Farben, Blackout & Flashes, Genre-Profil, auf Wunsch Auto-Switch- und Beat-Impulse.
+  Fällt der Master aus, läuft der Slave nach 3 s allein weiter.
+- **Raum-Übergabe:** Wand → Decke, Decke → Wand und Raum-Ping-Pong per Pad, MIDI oder beim Drop. Test-Knöpfe, Timing-Regler
+  (−100 … +200 ms) und „Streifen zeigen“ zum Einmessen ohne Musik; die Werte gelten automatisch für beide Rechner.
+- **Art-Net / GrandMA2:** 10-Kanal-Profil (Dimmer, RGB, Flashes, Blackout, Szenen, Auto-Switch, Logo) mit Live-Monitor.
+  Ein Rechner empfängt und gibt die Werte per LAN-Sync weiter. Belegt ein anderes Programm den Port 6454, nennt die App es beim Namen.
+
+### Neu – Bedienoberfläche
+- **Bereiche frei anordnen:** per Maus oder Touch verschieben, auf volle Breite ziehen, in der Höhe anpassen, sperren, zurücksetzen.
+- **Zoom 75–125 %** und drei **Farbdesigns:** Blau / Lila, Matrix, Grau / Schwarz.
+- **Statusleiste** mit CPU-Auslastung des Rechners (grün/gelb/rot) und Uhrzeit, beides abschaltbar.
+- **Kompakter:** Presets, Paletten, Genres, Szenen und Decken-Flashes als mehrspaltige Raster, Spalten ohne Lücken. Lange Bereiche sind aufgeteilt
+  (z. B. *Look & Übergang*, *Farbpalette*, *Raum-Übergabe*).
+
+### Neu – Logos
+- **Animierte Logos** (GIF, WebP, APNG) mit allen Logo-Funktionen: Chroma-Key, Invertieren, Effekte, Gruppen, Auto-Wechsel.
+
+### Neu – MIDI & Regler
+- **Effekt-Filter** wie am DJ-Mixer (oben im Control-Fenster und als MIDI-Fader): dünnt das Visual stufenlos aus und dunkelt es ab.
+- Neue Fader-Ziele: Hintergrund- und Logo-Helligkeit, Stärke und Tempo der Decken-Balken.
+
+### Neu – Windows
+- **Native Spout-Ausgabe** für Resolume Arena (*Quellen → SPOUT SERVERS*): mit 60 FPS direkt über die GPU, ohne Window Capture oder OBS.
+  Sender-Name und Auflösung sind im laufenden Betrieb änderbar, das Control-Fenster zeigt Status und Live-Vorschau.
+  Schlägt der Start fehl, läuft automatisch das normale Output-Fenster weiter.
+
+### Behoben
+- Angaben in Sekunden (Auto-Switch, Logo-Wechsel, Übergänge) liefen mit FPS-Limit rund 1,5× zu schnell und stimmen jetzt.
+  Das gewohnte Tempo der Visuals bleibt gleich.
+- Das Control-Fenster nannte einen falschen Namen für das Output-Fenster.
+
+### Android
+- Die APK trägt jetzt die Signaturen v1, v2 und v3 und wird vor jeder Veröffentlichung automatisch geprüft.
+- **Läuft ohne Google-Dienste** (z. B. Huawei); das ungenutzte Google-Plugin ist aus dem Build entfernt, und die App
+  stellt geringere Anforderungen an die WebView-Version.
+- Web-Remote: Android 17 hätte Verbindungen aus dem WLAN ohne zusätzliche Freigabe blockiert. Die App ist deshalb für Android 16 ausgewiesen.
+- Testbuilds haben eine eigene App-ID. Frühere Testbuilds blockierten die Installation der echten App („App nicht installiert“);
+  wer noch einen hat, deinstalliert ihn einmal.
+
+### Bekannte Einschränkungen
+- LAN-Sync, Raum-Übergabe und Art-Net sind bisher nur simuliert getestet, noch nicht mit zwei PCs und einer echten GrandMA2.
+- Decken-Modus, Clips, LAN-Sync und Art-Net gibt es nur unter Windows und Linux, Spout nur unter Windows.
+- LAN-Sync, Art-Net und Web-Remote sind unverschlüsselt und gehören nur in ein vertrauenswürdiges lokales Netz.
+
 ## [1.1.0] – 2026-12-05
 
 Neue Plattformen: **Linux** und **Android / Android TV / Fire TV**. Die Windows-Version funktioniert unverändert.
@@ -59,5 +122,6 @@ Erste öffentliche Version als portable Windows-EXE.
 - MIDI-Learn, Touch-Quick-Pads, Szenen, Video-Clips, Live-Verlaufsgraph.
 - Portabler Datenordner `The-Wall-Control-Data` neben der EXE.
 
+[2.0.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v2.0.0
 [1.1.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.1.0
 [1.0.1]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.0.1

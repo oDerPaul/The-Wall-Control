@@ -35,10 +35,27 @@ const DEFAULTS = {
     transitionHold: 0.3,      // Schwarz-Pause bei fadeblack (Sekunden)
     presetCfg: {},            // eigene Werte je Preset: { [presetId]: { density, thickness, speed, trails, glow, p1 } }
   },
+  surface: 'wall',            // 'wall' = LED-Wand | 'ceiling' = LED-Decke aus parallelen Streifen (nur Desktop)
+  ceiling: {
+    strips: 24,               // Anzahl Streifen
+    px: 640,                  // LEDs je Streifen
+    orient: 'h',              // Streifen im Signal: 'h' waagerecht | 'v' senkrecht
+    flip: false,              // vorne/hinten tauschen
+    preset: 'comet',
+    auto: { flow: false, snow: false, tetris: false },   // Auto-Switch je Preset-ID (fehlt = an)
+    presetCfg: {},            // eigene Werte je Preset wie visual.presetCfg
+    breakPreset: 'flow',      // in ruhigen Passagen darauf überblenden ('' = aus)
+    beamWidth: 1,             // Faktor auf die Stärke aller Balken-Schüsse (Fader)
+    beamSpeed: 1,             // Faktor auf das Tempo aller Balken-Schüsse (Fader)
+    shots: META.CEILING.SHOTS.map((s) => ({ ...s })),
+  },
   videos: {
     items: [],                // [{ path, name, url, on }]
     switchBeats: 32,          // Clip-Wechsel alle N Beats (0 = nie)
     fit: 'cover',             // 'cover' (füllend) | 'contain' (ganz sichtbar)
+  },
+  clips: {
+    items: [],                // Meme-/Clip-Overlays: [{ path, url, kind:'video'|'anim'|'image', …META.CLIPS.clean() }]
   },
   auto: {
     enabled: false,
@@ -64,8 +81,10 @@ const DEFAULTS = {
     pad: {          // Touch-Quick-Pad-Sidebar
       open: true,
       width: 380,
-      blocks: { flashes: true, latch: true, colors: true, scenes: true, presets: true },
+      blocks: { flashes: true, clips: true, room: true, latch: true, colors: true, scenes: true, presets: true },
     },
+    view: { zoom: 1, theme: 'blue', clock: false, cpu: true, lock: false },   // Ansicht des Control-Fensters
+    layout: null,   // eigene Anordnung und Höhen der Bereiche (siehe src/control/layout.js)
     collapsed: {},  // eingeklappte Bereiche im Control-Fenster: { [bereich]: true }
   },
   logo: {
@@ -128,11 +147,16 @@ const DEFAULTS = {
     input: 'all',     // 'all' oder Geräte-ID
     mappings: [],     // [{ id, action, arg, trigger: { kind:'note'|'cc', ch, num } }]
   },
+  // Netzwerk (nur Desktop). Werte von Master oder GrandMA liegen über diesen Einstellungen und werden nie gespeichert.
+  sync: META.NET.cleanSync({}),       // LAN-Sync: role 'off' | 'master' | 'slave'
+  artnet: META.NET.cleanArtnet({}),   // Art-Net-Empfang (GrandMA2)
+  room: META.ROOM.clean({}),          // Raum-Übergabe Wand ↔ Decke, gilt für beide Rechner
   scenes: Array.from({ length: META.SCENE_SLOTS }, () => null),
   master: {
     brightness: 0.85,       // Gesamtausgabe
     bgBrightness: 1,        // nur Visual-Hintergrund
     logoBrightness: 1,      // nur Logo
+    filter: 1,              // Effekt-Filter wie am DJ-Mixer: 1 = offen, 0 = Visual ausgedünnt, schmal und dunkel
     blackout: false,
   },
   output: {
@@ -141,6 +165,8 @@ const DEFAULTS = {
     fpsCap: 60,
     alwaysOnTop: false,
     bounds: null,   // { x, y, width, height }
+    // Native Spout-Ausgabe für Resolume (nur Windows): ersetzt das sichtbare Output-Fenster
+    spout: { enabled: false, name: 'The Wall Control', width: 1920, height: 1080, preview: true },
   },
 };
 

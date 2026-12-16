@@ -3,6 +3,8 @@
 
 const LOGO_MAX = 768;   // maximale interne Logo-Kantenlänge
 const LOGO_CACHE = 8;   // vorbereitete Logos im Speicher
+const ANIM_BUDGET = 200e6;   // davon animierte Logos (Bytes)
+const ANIM_LOW = /Android/i.test(navigator.userAgent);   // TV-Boxen haben wenig Speicher
 
 // Akzent-Effekte, die der FX-Director rotiert. Zahl = Energie (0 = ruhig/Break … 3 = Drop).
 // pump, tint und cutout sind Basis-Effekte und laufen dauerhaft, wenn angehakt.
@@ -16,6 +18,55 @@ const FX_ALL = ['pump', 'tint', 'cutout', ...Object.keys(FX_ACCENT)];
 
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const rand = (a, b) => a + Math.random() * (b - a);
+
+// Animiertes Logo mit derselben Schnittstelle wie prepare(): base/white/glow/shadow gehören immer zum aktuellen Bild.
+// Silhouette, Glow und Schatten entstehen erst, wenn ein Effekt sie wirklich braucht.
+class AnimLogo {
+  constructor(an) {
+    this.an = an; this.w = an.w; this.h = an.h; this.i = 0;
+    this.pad = Math.round(Math.max(an.w, an.h) * 0.12);
+    this.made = {};
+  }
+  step(ms) { this.i = AnimImage.at(this.an, ms); }
+  get base() { return this.an.frames[this.i]; }
+  layer(name, w, h, paint) {
+    const m = this.made[name] || (this.made[name] = { i: -1, c: mkCanvas(w, h) });
+    if (m.i !== this.i) {
+      m.i = this.i;
+      const x = m.c.getContext('2d');
+      x.globalCompositeOperation = 'source-over';
+      x.filter = 'none';
+      x.clearRect(0, 0, w, h);
+      paint(x);
+    }
+    return m.c;
+  }
+  get white() {
+    return this.layer('white', this.w, this.h, (x) => {
+      x.drawImage(this.base, 0, 0);
+      x.globalCompositeOperation = 'source-in';
+      x.fillStyle = '#fff';
+      x.fillRect(0, 0, this.w, this.h);
+    });
+  }
+  // weichgezeichnet in einem Drittel der Auflösung – sieht gleich aus und kostet pro Bild kaum etwas
+  soft(name, div, color) {
+    const q = 1 / 3, W = Math.ceil((this.w + this.pad * 2) * q), H = Math.ceil((this.h + this.pad * 2) * q);
+    const white = this.white;
+    return this.layer(name, W, H, (x) => {
+      x.filter = `blur(${Math.max(1, this.pad / div * q)}px)`;
+      for (let k = 0; k < 2; k++) x.drawImage(white, this.pad * q, this.pad * q, this.w * q, this.h * q);
+      x.filter = 'none';
+      x.globalCompositeOperation = 'source-in';
+      x.fillStyle = color;
+      x.fillRect(0, 0, W, H);
+    });
+  }
+  get glow() { return this.soft('glow', 3, '#fff'); }
+  get shadow() { return this.soft('shadow', 2.5, '#000'); }
+  get bytes() { return this.an.bytes; }
+  close() { AnimImage.close(this.an); }
+}
 
 class LogoLayer {
   constructor() {
@@ -91,12 +142,7 @@ class LogoLayer {
       // Text-Logo: synchron auf Canvas rendern, danach identische Pipeline wie ein Bild (Normalisierung, Effekte …)
       try {
         const A = this.prepare(TextLogo.render(item), luma, item);
-        this.cache.set(key, A);
-        // LRU begrenzen (jede Text-Bearbeitung erzeugt einen neuen Schlüssel)
-        for (const old of [...this.cache.keys()]) {
-          if (this.cache.size <= LOGO_CACHE) break;
-          if (old !== key && old !== this.shownKey && old !== this.targetKey) this.cache.delete(old);
-        }
+        this.store(key, A);
         return A;
       } catch (e) {
         this.cache.set(key, 'error');
@@ -107,19 +153,36 @@ class LogoLayer {
     this.cache.set(key, 'loading');
     const img = new Image();
     img.onload = () => {
-      try { this.cache.set(key, this.prepare(img, luma, item)); } catch (e) { this.cache.set(key, 'error'); this.error = e.message; }
-      while (this.cache.size > LOGO_CACHE) {
-        const old = this.cache.keys().next().value;
-        if (old === this.shownKey || old === this.targetKey) { const v = this.cache.get(old); this.cache.delete(old); this.cache.set(old, v); break; }
-        this.cache.delete(old);
-      }
+      try { this.store(key, this.prepare(img, luma, item)); } catch (e) { this.cache.set(key, 'error'); this.error = e.message; }
     };
     img.onerror = () => { this.cache.set(key, 'error'); this.error = `Logo „${item.name}“ konnte nicht geladen werden`; };
-    img.src = item.url;
+    if (AnimImage.can(item.url)) {
+      // GIF, WebP, APNG: alle Bilder vorbereiten. Nicht animiert oder nicht lesbar → normales Standbild
+      const edit = this.editor(luma, item);
+      AnimImage.load(item.url, { maxPx: ANIM_LOW ? 256 : 384, maxPixels: ANIM_LOW ? 6e6 : 24e6, edit })
+        .then((an) => { if (an) this.store(key, new AnimLogo(an)); else img.src = item.url; })
+        .catch((e) => { console.warn('Animation nicht lesbar, zeige Standbild:', item.name, e); img.src = item.url; });
+    } else img.src = item.url;
     return null;
   }
 
-  prepare(img, lumaKey, item) {
+  // Fertiges Logo ablegen und die am längsten ungenutzten verwerfen (nie das gezeigte oder das nächste)
+  store(key, A) {
+    this.cache.delete(key);
+    this.cache.set(key, A);
+    const bytes = () => [...this.cache.values()].reduce((n, v) => n + (v.bytes || 0), 0);
+    for (const old of [...this.cache.keys()]) {
+      if (this.cache.size <= LOGO_CACHE && bytes() <= ANIM_BUDGET) break;
+      if (old === key || old === this.shownKey || old === this.targetKey) continue;
+      const v = this.cache.get(old);
+      if (v.close) v.close();
+      this.cache.delete(old);
+    }
+  }
+
+  // Liefert (data, w, h) → Grenzen des sichtbaren Inhalts [x0, y0, x1, y1] oder null. Feste Reihenfolge:
+  //   1. Chroma-Key / Luma-Key → Hintergrund transparent   2. Invertieren (nur RGB, Alpha bleibt)   3. Inhalt vermessen
+  editor(lumaKey, item) {
     const invert = !!(item && item.invert);
     const K = item && item.key && item.key.on ? item.key : null;
     let kr = 0, kg = 0, kb = 0, kTh = 0, kSoft = 1;
@@ -129,6 +192,32 @@ class LogoLayer {
       kTh = Math.max(0, Math.min(1, K.tol)) * 0.75;          // Toleranz → Farbabstand (0…0,75)
       kSoft = Math.max(0.004, Math.max(0, Math.min(1, K.soft)) * 0.35);
     }
+    const INV_DIST = 1 / 441.673;
+    return (d, w0, h0) => {
+      let x0 = w0, y0 = h0, x1 = -1, y1 = -1;
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        if (K && d[i + 3] > 0) {
+          const dr = d[i] - kr, dg = d[i + 1] - kg, db = d[i + 2] - kb;
+          const dist = Math.sqrt(dr * dr + dg * dg + db * db) * INV_DIST;
+          const f = (dist - kTh) / kSoft;
+          if (f < 1) d[i + 3] = f <= 0 ? 0 : Math.round(d[i + 3] * f * f * (3 - 2 * f));
+        }
+        if (lumaKey) {
+          const m = Math.max(d[i], d[i + 1], d[i + 2]);
+          d[i + 3] = Math.min(d[i + 3], m < 24 ? 0 : Math.min(255, (m - 24) * 1.6));
+        }
+        if (invert && d[i + 3] > 0) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; }
+        if (d[i + 3] > 10) {
+          const x = p % w0, y = (p / w0) | 0;
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+      return x1 < x0 ? null : [x0, y0, x1, y1];
+    };
+  }
+
+  prepare(img, lumaKey, item) {
     const iw = img.naturalWidth || img.width || 512;
     const ih = img.naturalHeight || img.height || 512;
     const sc = Math.min(1, LOGO_MAX / Math.max(iw, ih));
@@ -137,33 +226,11 @@ class LogoLayer {
     const raw = mkCanvas(w0, h0);
     const rctx = raw.getContext('2d', { willReadFrequently: true });
     rctx.drawImage(img, 0, 0, w0, h0);
-    // Ein Pixel-Durchlauf in fester Reihenfolge:
-    //   1. Chroma-Key / Luma-Key → Hintergrund transparent   2. Invertieren (nur RGB, Alpha bleibt)   3. Inhalt vermessen
     const id = rctx.getImageData(0, 0, w0, h0);
-    const d = id.data;
-    let x0 = w0, y0 = h0, x1 = -1, y1 = -1;
-    const INV_DIST = 1 / 441.673;
-    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-      if (K && d[i + 3] > 0) {
-        const dr = d[i] - kr, dg = d[i + 1] - kg, db = d[i + 2] - kb;
-        const dist = Math.sqrt(dr * dr + dg * dg + db * db) * INV_DIST;
-        const f = (dist - kTh) / kSoft;
-        if (f < 1) d[i + 3] = f <= 0 ? 0 : Math.round(d[i + 3] * f * f * (3 - 2 * f));
-      }
-      if (lumaKey) {
-        const m = Math.max(d[i], d[i + 1], d[i + 2]);
-        d[i + 3] = Math.min(d[i + 3], m < 24 ? 0 : Math.min(255, (m - 24) * 1.6));
-      }
-      if (invert && d[i + 3] > 0) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; }
-      if (d[i + 3] > 10) {
-        const x = p % w0, y = (p / w0) | 0;
-        if (x < x0) x0 = x; if (x > x1) x1 = x;
-        if (y < y0) y0 = y; if (y > y1) y1 = y;
-      }
-    }
+    const box = this.editor(lumaKey, item)(id.data, w0, h0);
     rctx.putImageData(id, 0, 0);
     // Normalisierung: transparente Ränder abschneiden → alle Logos haben dieselbe Bezugsgröße
-    if (x1 < x0) { x0 = 0; y0 = 0; x1 = w0 - 1; y1 = h0 - 1; }
+    const [x0, y0, x1, y1] = box || [0, 0, w0 - 1, h0 - 1];
     const w = x1 - x0 + 1, h = y1 - y0 + 1;
     const base = mkCanvas(w, h);
     base.getContext('2d').drawImage(raw, -x0, -y0);
@@ -365,7 +432,7 @@ class LogoLayer {
     if (E.bounce > 0) {
       const imp = a.beat ? (0.5 + a.bass) : (a.snare ? sw * 0.6 : 0);
       if (imp) this.springV += E.bounce * 7 * imp;
-      const stiff = 120 + (L.bounceSpeed ?? 0.5) * 420;
+      const stiff = 120 + ((L.bounceSpeed != null ? L.bounceSpeed : 0.5)) * 420;
       const damp = 2 * Math.sqrt(stiff) * 0.22;   // unterdämpft → Nachfedern
       let rest = Math.min(dt, 0.1);
       while (rest > 0) {
@@ -404,6 +471,7 @@ class LogoLayer {
       item = L.items.find((it) => LogoLayer.key(it, L.lumaKey) === this.shownKey) || null;
     }
     if (!A || alpha <= 0.002 || bright <= 0.002) return;
+    if (A.step) A.step(t * 1000);
     const E = this.E;
     const { w: bw, h: bh, pad } = A;
 
@@ -586,7 +654,7 @@ class LogoLayer {
       ctx.globalCompositeOperation = 'lighter';
       const f = this.flash * E.flash * alpha * (1 - calm * 0.6);
       ctx.globalAlpha = Math.min(1, f);
-      ctx.drawImage(A.glow, -bw / 2 - pad, -bh / 2 - pad);
+      ctx.drawImage(A.glow, -bw / 2 - pad, -bh / 2 - pad, bw + pad * 2, bh + pad * 2);
       ctx.globalAlpha = Math.min(1, f * 0.7);
       ctx.drawImage(A.white, -bw / 2, -bh / 2);
       ctx.globalCompositeOperation = 'source-over';

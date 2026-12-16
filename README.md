@@ -3,8 +3,9 @@
 <h1 align="center">The Wall Control</h1>
 
 <p align="center">
-  <b>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände.</b><br>
-  Windows · Linux · Android / Android TV / Fire TV · 60 FPS · 44 Visual-Presets · Logos · MIDI · Touch-Pads · Web-Remote
+  <b>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände und LED-Decken.</b><br>
+  Windows · Linux · Android / Android TV / Fire TV · 60 FPS · 44 Wand- und 18 Decken-Presets<br>
+  Spout für Resolume · LAN-Sync · GrandMA2 / Art-Net · MIDI · Touch-Pads · Web-Remote
 </p>
 
 <p align="center">
@@ -19,8 +20,8 @@
 grobe, kontraststarke Visuals in reinen, voll gesättigten Farben auf tiefschwarzem Grund. Das ist genau das, was auf grob
 aufgelösten RGB-LED-Wänden gut aussieht.
 
-- **Windows / Linux:** Das Bild läuft in einem rahmenlosen Output-Fenster, das z. B. Resolume Arena per **Window Capture** abgreift
-  oder das direkt auf einem Zweitmonitor / Beamer läuft. Bedient wird im separaten Control-Fenster per Maus, Touchscreen, Tastatur oder MIDI.
+- **Windows / Linux:** Das Bild läuft in einem rahmenlosen Output-Fenster auf Zweitmonitor oder Beamer.
+  Unter Windows geht es auf Wunsch per **Spout** direkt an Resolume Arena. Bedient wird im separaten Control-Fenster per Maus, Touchscreen, Tastatur oder MIDI.
 - **Android, Android TV, Fire TV:** Die App läuft direkt im **Vollbild** auf Fernseher, TV-Box oder Tablet. Gesteuert wird per Fernbedienung,
   Touch oder per **Web-Remote** vom Handy im selben WLAN.
 
@@ -33,7 +34,12 @@ aufgelösten RGB-LED-Wänden gut aussieht.
 - [Windows (Portable EXE)](#windows-portable-exe)
 - [Linux (AppImage)](#linux-appimage)
 - [Android, Android TV & Fire TV (APK)](#android-android-tv--fire-tv-apk)
-- [Einbindung in Resolume Arena](#einbindung-in-resolume-arena-window-capture)
+- [Einbindung in Resolume Arena](#einbindung-in-resolume-arena-spout-nur-windows)
+- [LED-Decke (parallele Streifen)](#led-decke-parallele-streifen)
+- [Clips & Memes](#clips--memes)
+- [Mehrere Rechner: LAN-Sync](#mehrere-rechner-lan-sync)
+- [Raum-Übergabe Wand ↔ Decke](#raum-übergabe-wand--decke)
+- [GrandMA2 / Art-Net](#grandma2--art-net)
 - [Bedienung & Tastenkürzel](#bedienung--tastenkürzel)
 - [Tipps für den Club-Einsatz](#tipps-für-den-club-einsatz)
 - [Häufige Fragen & Fehlerbehebung](#häufige-fragen--fehlerbehebung)
@@ -52,22 +58,32 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 | Linux arm64 | `The-Wall-Control-<version>-arm64.AppImage` | z. B. Raspberry Pi 4/5 mit 64-Bit-OS |
 | Android / Android TV / Fire TV | `The-Wall-Control-<version>-android.apk` | ab Android 8 / Fire OS 7, per Sideload |
 
-> **Neu in 1.1.0:** Die Linux- und Android-Versionen sind neu und noch nicht auf vielen Geräten erprobt.
-> Rückmeldungen (Gerät, was geht / was nicht) gern als [Issue](https://github.com/oDerPaul/The-Wall-Control/issues).
+> **Neu in 2.0:** Spout-Ausgabe für Resolume, LED-Decken-Modus, Clips & Memes, LAN-Sync mit Raum-Übergabe, GrandMA2-Steuerung und eine
+> frei anpassbare Oberfläche. Alles Weitere im [Changelog](CHANGELOG.md). Rückmeldungen (Gerät, was geht / was nicht) gern als [Issue](https://github.com/oDerPaul/The-Wall-Control/issues).
 
 ## Screenshots
 
 ![Control-Fenster mit Live-Verlaufsgraph und Touch-Quick-Pads](docs/screenshots/control.png)
 <sub>Control-Fenster: oben Status und Live-Verlaufsgraph (Bass/Mitten/Höhen, Kicks, Breaks), rechts die Touch-Quick-Pads.</sub>
 
+| Decken-Modus, Farbdesign *Grau / Schwarz* | Farbdesign *Matrix*, Presets auf voller Breite |
+|---|---|
+| ![Control-Fenster im Decken-Modus](docs/screenshots/control-ceiling.png) | ![Control-Fenster im Matrix-Design](docs/screenshots/control-matrix.png) |
+
 | Riddle-Runner | Retro-Grid-Tunnel | Text-Logo |
 |---|---|---|
 | ![Riddle-Runner](docs/screenshots/output-riddle-runner.png) | ![Retro-Grid-Tunnel](docs/screenshots/output-retro-tunnel.png) | ![Text-Logo über Bass-Ringen](docs/screenshots/output-text-logo.png) |
 
+| Decke: DNA-Helix | Decke: Pfeil-Flug | Decke: RGB-Plasma |
+|---|---|---|
+| ![DNA-Helix](docs/screenshots/ceiling-dna.png) | ![Pfeil-Flug](docs/screenshots/ceiling-arrows.png) | ![RGB-Plasma](docs/screenshots/ceiling-plasma.png) |
+
+<sub>Decken-Signal 640×384: 24 waagerechte Streifen, jeder 16 px hoch.</sub>
+
 ## Features
 
 - **Zwei-Fenster-Prinzip (Desktop):** *The Wall Output* ist der saubere Feed (rahmenlos, ohne UI, rendert auch verdeckt weiter).
-  *The Wall Control* ist das Bedienfenster mit einklappbaren Bereichen.
+  *The Wall Control* ist das Bedienfenster mit frei sortierbaren Bereichen, Zoom (75–125 %) und drei Farbdesigns.
 - **Ein-Bildschirm-Modus (Android/TV):** Vollbild-Visual mit einblendbarem Steuerungs-Overlay für Fernbedienung und Touch.
 - **Audio-Analyse:** System-Sound (Windows-Loopback bzw. PulseAudio/PipeWire-Monitor unter Linux), Mikrofon oder Audio-Interface.
   Kick-, Snare- und BPM-Erkennung, Auto-Gain, Tap-Tempo, Test-Beat. Die **Break-Erkennung** schaltet in einen ruhigen Ambient-Modus,
@@ -78,7 +94,7 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
   Chomp-Chase, Arcade-Aliens und Acid-Smiley. Jedes Preset hat eigene Regler.
 - **Stabiler Auto-Switch:** wechselt nur zwischen den **aktivierten Presets (★)**, mit Mindest-Haltezeit, Übergangs-Sperre und Wechsel beim Drop.
 - **Farben:** reine LED-Paletten oder eigene Farben. Per Haken legst du fest, welche Paletten der **Auto-Farbwechsel** nutzen darf.
-- **Logo-Verwaltung:** Bild-Logos (PNG/JPG/SVG/GIF) und **Text-Logos** (u. a. eingebaute Blockschrift, Bahnschrift).
+- **Logo-Verwaltung:** Bild-Logos (PNG/JPG/SVG), **animierte Logos** (GIF/WebP/APNG) und **Text-Logos** (u. a. eingebaute Blockschrift, Bahnschrift).
   Dazu kommen ein **Chroma Key** pro Logo (mit Pipette), Invertieren, Basis- und DJ-Logos mit Rotation, Gruppen,
   Effekte und Auftritt pro Logo sowie ein FX-Director.
 - **MIDI-Learn:** jede Aktion und jeder Regler auf Tasten, Pads, Fader oder Drehregler legbar.
@@ -87,6 +103,8 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 - **Live-Verlaufsgraph** der letzten 15 Sekunden in der Statusleiste: Bass, Mitten, Höhen, Kicks und Breaks.
 - **Absturzsichere Flashes:** Herzschlag zwischen Steuerung und Output, automatisches Lösen, BLACKOUT als Not-Aus.
 - **Szenen**, **Video-Clips** (eigene MP4/WebM, Desktop) und weiche Übergänge (Cut, Crossfade, Fade-to-Black).
+- **Mehrere Rechner (Desktop):** LAN-Sync für Farben, Blackout, Flashes und Genre, Effekte, die von der Wand auf die Decke
+  wandern, und Steuerung durch eine **GrandMA2** über Art-Net.
 - **Web-Remote (Android):** volle Control-Oberfläche im Browser von Handy oder Tablet, mehrere Geräte gleichzeitig.
 
 ## Plattformen im Vergleich
@@ -99,7 +117,10 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 | Mikrofon / Audio-Interface | ✅ | ✅ | ✅ (auch USB-Audio) |
 | Test-Beat / Tap-Tempo | ✅ | ✅ | ✅ (automatisch ohne Mikrofon) |
 | MIDI-Controller | ✅ | ✅ | –* |
-| Resolume Window Capture | ✅ | – (Resolume gibt es nicht für Linux) | – |
+| Clip-/Meme-Overlays (GIF, MP4, WebM) | ✅ | ✅ | – (nur animierte GIF-Logos bis 600 KB) |
+| LED-Decken-Modus mit 18 Presets und Flashes | ✅ | ✅ | – |
+| LAN-Sync, Raum-Übergabe, Art-Net / GrandMA2 | ✅ | ✅ | – |
+| Direkte Spout-Ausgabe für Resolume | ✅ | – (Resolume gibt es nicht für Linux) | – |
 | Video-Clips | ✅ | ✅ | – |
 | Fernbedienung (D-Pad) | – | – | ✅ |
 | Web-Remote im WLAN | – | – | ✅ |
@@ -154,7 +175,11 @@ Auf Fernsehern gibt es kein zweites Fenster. Die App startet deshalb direkt im *
 - **Fire TV:** *Einstellungen → Mein Fire TV → Entwickleroptionen → Apps unbekannter Herkunft* für die App **Downloader** erlauben,
   dann in Downloader die Release-Adresse eingeben und die APK installieren.
 - **Android TV / Google TV:** z. B. per Downloader-App, USB-Stick + Dateimanager oder `adb install The-Wall-Control-<version>-android.apk`.
+- **Huawei / Geräte ohne Google-Dienste:** Die App braucht keine Google-Dienste. Die APK direkt von hier laden; blockiert das Gerät sie, in den
+  Einstellungen den *Reinen Modus* ausschalten. HarmonyOS-Versionen ohne Android-Unterstützung (ab HarmonyOS 5 / NEXT) können keine APKs ausführen.
 - Voraussetzung: **Android 8 / Fire OS 7** oder neuer. Updates lassen sich ab 1.1.0 direkt über die installierte Version installieren.
+- Meldet die App beim Start *„This app requires a WebView to work“*, ist die System-Komponente *Android System WebView* (bzw. *Huawei WebView*)
+  zu alt und muss aktualisiert werden.
 
 ### Bedienung
 
@@ -179,15 +204,131 @@ Ein versehentliches „Zurück“ beendet die App nicht – damit die Show nicht
   Ohne Mikrofon (typisch bei Fire TV) schaltet die App automatisch den **Test-Beat 128 BPM** ein; das Tempo passt du per Tap an.
 - **Logos:** Bild-Logos über *Volle Steuerung* oder die Web-Remote laden. Sie werden auf max. 512 px verkleinert und im App-Speicher abgelegt.
 - **Schwache TV-Box?** Menü → *Qualität* → *Sparsam* (geringere Render-Auflösung, 30 FPS).
-- **Nicht auf Android:** System-Sound-Loopback, Video-Clips, Output-Fenstersteuerung / Resolume Window Capture.
+- **Nicht auf Android:** System-Sound-Loopback, Video-Clips, Output-Fenstersteuerung / Spout-Ausgabe.
 
-## Einbindung in Resolume Arena (Window Capture)
+## Einbindung in Resolume Arena (Spout, nur Windows)
 
-1. The Wall Control starten. Das Output-Fenster kannst du auf einen Zweitmonitor legen oder hinter Resolume lassen, denn es rendert auch verdeckt weiter.
-2. In Resolume: **Sources → Window Capture → „The Wall Output“** auf einen Clip-Slot ziehen.
-3. Die Fenstergröße des Outputs bestimmt die Capture-Auflösung. Unter *Output-Fenster* kannst du eine feste Größe wählen, zum Beispiel passend zur Wand.
+Das Bild geht direkt über die Grafikkarte an Resolume, ohne OBS oder ein anderes Zusatzprogramm.
+
+1. Im Control-Fenster unter *Output* **„Spout-Output aktivieren“** einschalten. Das sichtbare Output-Fenster verschwindet,
+   stattdessen zeigt das Control-Fenster eine Vorschau.
+2. In Resolume: **Quellen → SPOUT SERVERS → „The Wall Control“** auf einen Clip-Slot ziehen.
+3. **Sender-Name** (z. B. `TWC-Wand` oder `TWC-Decke`) und **Auflösung** lassen sich im laufenden Betrieb ändern.
+   Nach einer Namensänderung muss die Quelle in Resolume neu gewählt werden.
+
+   Beide Programme müssen auf derselben Grafikkarte laufen (bei Laptops mit zwei GPUs in den Windows-Grafikeinstellungen festlegen).
+   Lässt sich Spout nicht starten, nennt das Control-Fenster den Grund, und die App nutzt wieder das normale Output-Fenster.
 4. Tipp: Die **interne Render-Auflösung** grob auf die Pixelzahl der LED-Wand setzen. Mit „Pixel-Look“ siehst du dann exakt das Wandraster,
    und Resolume behält mehr GPU-Leistung.
+
+## LED-Decke (parallele Streifen)
+
+Für Decken aus parallelen LED-Streifen, z. B. 24 Streifen à 10 m mit 640 LEDs. Verfügbar unter Windows und Linux.
+
+1. Im Control-Fenster unter *LED-Wand / LED-Decke* auf **„LED-Decke (Streifen)“** umschalten.
+2. Anzahl der Streifen, LEDs je Streifen und Ausrichtung einstellen. Laufen die Effekte verkehrt herum, *vorne ↔ hinten* anhaken.
+3. Das Signal ist bei 24 × 640 LEDs genau **640×384** groß: je LED 1 px in Längsrichtung, jeder Streifen 16 px breit (24 × 16 = 384).
+   In Resolume die Streifen auf die Mitte dieser 16 px legen. Spout übernimmt die Auflösung automatisch.
+
+**Presets:** Meteor-Lauflicht, Decken-Equalizer, Quer-Scanner, Decken-Radar, Strip-Gewitter, Riesen-Dreiecke, Punkt-Tunnel,
+Laser-Gitter, Rauten & Ringe, Pfeil-Flug, Reißverschluss, DNA-Helix, Autoscooter-Chaser, Color-Pop, RGB-Plasma,
+Decken-Tetris, Schneefall, Ambient-Flow. Autoscooter-Chaser, Color-Pop und RGB-Plasma laufen ab Werk in knalligem Multicolor;
+ist eine Einzelfarbe wie *Nur Rot* oder eine eigene Farbe gewählt, gilt immer diese.
+
+**Decken-Flashes:** 8 frei einstellbare Slots als Touch-Pads und über MIDI (*+ 8 Decken-Flashes*, dann je Zeile *Learn*).
+Fünfmal schnell drücken heißt fünf Balken, die alle bis zum Ende laufen. Blackout bricht sie ab.
+
+Logos und Video-Clips gibt es nur im Wand-Modus.
+
+## Clips & Memes
+
+Kurze Clips per Knopfdruck über Visual und Logo legen (Windows und Linux, LED-Wand).
+
+1. Im Bereich *Clips & Memes* GIFs, Videos oder Bilder laden. Jeder Clip erscheint auch als Quick-Pad.
+2. Über ⚙ den Modus wählen: **One-Shot** läuft durch, **Halten** läuft, solange gedrückt wird, **An / Aus** rastet ein.
+3. Greenscreen: *Chroma-Key* anhaken und die Farbe wählen. Clips auf schwarzem Grund: *Schwarz → transparent*.
+4. MIDI: *+ Alle Clips*, dann je Zeile *Learn* und die Taste drücken. Der Modus des Clips gilt auch dort.
+
+Videos laufen stumm. Strobe, Master und Blackout liegen über den Clips. Ein Browser-taugliches Format ist nötig: H.264-MP4 oder WebM.
+
+**Effekt-Filter:** Der Regler oben im Control-Fenster (MIDI: *Regler: Effekt-Filter*) nimmt dem Visual vor dem Drop stufenlos
+die Energie. Logo, Clips und Flashes bleiben voll sichtbar. Doppelklick öffnet ihn wieder ganz.
+
+## Mehrere Rechner: LAN-Sync
+
+Verbindet z. B. den PC der LED-Wand mit dem PC der LED-Decke. Nötig ist nur ein gemeinsames lokales Netz, kein Internet.
+
+1. Auf allen Rechnern dieselbe Version von The Wall Control starten und *LAN-Sync* öffnen.
+2. Einen Rechner auf **Master** stellen, die anderen auf **Slave**. Der Port (6464) muss überall gleich sein.
+3. Fragt die Windows-Firewall, den Zugriff erlauben. Im Club-LAN ohne Internet bitte den [Firewall-Hinweis](#firewall-im-club-lan-ohne-internet) beachten.
+4. Auf dem Slave anhaken, was er übernehmen soll: Farben, Blackout & Flashes, Genre-Profil, Auto-Switch-Impuls
+   (der Slave wechselt im selben Moment sein **eigenes** Preset) und Beat-Impulse (für Rechner ohne Audiosignal).
+
+Fällt der Master aus, läuft der Slave nach 3 Sekunden allein weiter: Farben und Genre bleiben, Blackout und Flashes werden losgelassen.
+Ohne Eintrag bei *Ziel-IP* gehen die Daten an alle im Netz. Blockiert das Netz Broadcast, dort auf jedem Rechner die IP des anderen eintragen.
+
+### Firewall im Club-LAN ohne Internet
+
+Ohne Router vergibt niemand Adressen, und Windows behandelt das Netz als *öffentlich*. Die Firewall blockiert dann LAN-Sync und Art-Net.
+
+1. **Feste IPs vergeben**, z. B. Wand-PC `192.168.10.11`, Decken-PC `192.168.10.12`, Subnetzmaske jeweils `255.255.255.0`, Gateway leer.
+   Sendet auch das Lichtpult Art-Net, müssen die Adressen zu dessen Netz passen.
+2. **Ports freigeben:** auf jedem PC einmal *PowerShell als Administrator* öffnen und ausführen:
+   ```powershell
+   New-NetFirewallRule -DisplayName 'The Wall Control' -Direction Inbound -Protocol UDP -LocalPort 6454,6464 -RemoteAddress LocalSubnet -Profile Any -Action Allow
+   ```
+   Die Regel gilt nur für Geräte im selben Netz und bleibt auch nach App-Updates gültig. Rückgängig: `Remove-NetFirewallRule -DisplayName 'The Wall Control'`.
+3. **Geht es trotzdem nicht?** Wurde die Firewall-Abfrage früher abgelehnt, gibt es eine Sperr-Regel, und die hat Vorrang. Unter
+   *Windows Defender Firewall → Erweiterte Einstellungen → Eingehende Regeln* blockierte Einträge zu The Wall Control löschen.
+
+| Port (UDP) | wofür |
+|---|---|
+| 6464 | LAN-Sync und Raum-Übergabe (einstellbar) |
+| 6454 | Art-Net vom Lichtpult (fest) |
+
+Am besten vor der Show testen: LAN-Sync zeigt an, ob der andere Rechner gefunden wurde.
+
+## Raum-Übergabe Wand ↔ Decke
+
+Effekte, die sichtbar von einer Fläche auf die andere wandern. Auslösen per Quick-Pad, MIDI (*Raum: …*) oder automatisch beim Drop:
+
+- **Wand → Decke:** Ein Balken schießt die Wand hoch und läuft über die Decke weiter, gerade oder als Fächer.
+- **Decke → Wand:** Ein Balken rast auf die Wand zu und schlägt dort mit Blitz, Druckwelle und Funken ein.
+- **Raum-Ping-Pong:** Ein Impuls pendelt im Takt zwischen Wand und hinterem Deckenende.
+
+**Einmessen vor Ort** (geht ohne Musik, an einem der beiden Rechner, die Werte gelten automatisch für beide):
+
+1. *Streifen zeigen* drücken und **Streifen von–bis** anpassen, bis die Markierung über der Wand sitzt. Die helle Seite gehört zur Wand,
+   sonst *Wand steht hinten* wählen.
+2. *Test: Decke → Wand* drücken und *alle 2 s wiederholen* anhaken. Am Regler **Timing** ziehen, bis Balken und Einschlag zusammenpassen:
+   Kommt die Decke zu früh, nach rechts, kommt sie zu spät, nach links.
+3. Mit *Test: Wand → Decke* gegenprüfen. Der Wert gilt für beide Richtungen.
+
+## GrandMA2 / Art-Net
+
+The Wall Control lässt sich wie ein Scheinwerfer mit 10 DMX-Kanälen steuern. Im Bereich *Art-Net / GrandMA2* **Art-Net empfangen**
+anhaken und Net, Subnet, Universum (jeweils ab 0 gezählt) und Startadresse wie am Pult einstellen. Der Monitor darunter zeigt alle Werte live.
+
+| Kanal | Funktion | Werte |
+|:---:|---|---|
+| 1 | Master-Dimmer | 0–255 = 0–100 % (wirkt zusätzlich zum Master-Regler der App) |
+| 2 | Farbe übernehmen | 0–127 aus · 128–255 an: Kanäle 3–5 ersetzen alle Farben |
+| 3 / 4 / 5 | Rot / Grün / Blau | 0–255 |
+| 6 | Flash | 0–50 aus · 51–101 White Strobe · 102–152 Color Strobe · 153–203 Beat-Flash · 204–255 Decken-Flash 1 |
+| 7 | Blackout | 0–127 aus · 128–255 schwarz |
+| 8 | Szene | 0–15 keine · 16–45 Szene 1 · 46–75 Szene 2 · 76–105 Szene 3 · 106–135 Szene 4 · 136–165 Szene 5 · 166–195 Szene 6 · 196–225 Szene 7 · 226–255 Szene 8 |
+| 9 | Auto-Switch | 0–50 App entscheidet · 51–152 an · 153–255 Pause |
+| 10 | Logo-Helligkeit | 0 = aus · 255 = 100 % |
+
+- **Dimmer und Logo-Helligkeit hochziehen:** Stehen Kanal 1 oder 10 am Pult auf 0, bleibt das Bild bzw. das Logo dunkel. Die App weist beim Dimmer darauf hin.
+- **Nichts wird gespeichert:** GrandMA-Werte liegen über denen der App. 3 Sekunden ohne Signal, und die App gilt wieder.
+  Einzige Ausnahme ist Kanal 8: Er ruft eine Szene ab wie ein Tastendruck, und die bleibt eingestellt.
+- **Kanal 6 und 8 ohne Fade** programmieren, sonst streift der Wert die Bereiche dazwischen.
+- **Am Pult** Art-Net für dieses Universum als **Broadcast** ausgeben. Läuft *GrandMA2 onPC* ohne MA-Hardware, vorher prüfen,
+  ob das Programm überhaupt DMX über das Netzwerk ausgibt.
+- **Eigenes Universum verwenden:** 24 Streifen × 640 RGB-LEDs belegen schon rund 90 Universen. Das Steuer-Universum darf nicht dazwischen liegen.
+- **Port 6454 und Resolume:** Es reicht, Art-Net auf **einem** Rechner zu empfangen. LAN-Sync gibt die Werte an alle weiter, egal ob er Master oder
+  Slave ist. Nutzt Resolume auf einem PC den Port, zeigt die App das an. Dann dort ausschalten und den anderen PC empfangen lassen.
 
 ## Bedienung & Tastenkürzel
 
@@ -201,8 +342,17 @@ Ein versehentliches „Zurück“ beendet die App nicht – damit die Show nicht
 | `S` / `X` (halten) | Strobe / Blackout-Flash |
 | `F1`–`F8` | Szene abrufen (`Shift` + `F1`–`F8` = speichern) |
 | `F11` | Control-Fenster im Vollbild |
+| `Strg` + `+` / `−` / `0` | Oberfläche größer / kleiner / 100 % (auch `Strg` + Mausrad) |
+| `Esc` | Verschieben eines Bereichs abbrechen |
 
-- **Bereiche ein- und ausklappen:** Klick auf eine Überschrift. Der Zustand wird gespeichert.
+- **⚙ Ansicht** (oben rechts): Größe 75–125 %, Farbdesign (*Blau / Lila*, *Matrix*, *Grau / Schwarz*), Uhrzeit und CPU-Auslastung.
+- **Bereiche ein- und ausklappen:** Klick auf eine Überschrift.
+- **Bereiche verschieben:** am Punkte-Griff rechts in der Überschrift ziehen, mit Maus oder Finger. Auf der Kopfleiste oder ganz unten
+  abgelegt, bekommt ein Bereich die volle Breite.
+- **Höhe anpassen:** am Strich unten im Bereich ziehen, der Inhalt scrollt dann im Bereich. Doppelklick darauf = automatische Höhe.
+- Anordnung und Höhen werden lokal gespeichert, die Reihenfolge je Spaltenzahl getrennt. In *Ansicht* lassen sie sich **sperren** (empfohlen für
+  den Live-Betrieb am Touchscreen) oder **zurücksetzen**.
+- **CPU-Anzeige (Desktop):** Auslastung des ganzen Rechners, also auch Resolume. Grün unter 60 %, gelb ab 60 %, rot ab 85 %.
 - **Presets für den Auto-Switch:** ★ pro Preset, dazu *Alle an* / *Alle aus*. **Paletten für den Auto-Farbwechsel:** ☑ pro Palette.
 - **Logos:** *BASIS*-Logos sind immer in der Rotation, *DJ*-Logos nur, wenn sie per Haken zugeschaltet sind.
   Die Zeile „Rotation:“ zeigt die aktuelle Reihenfolge.
@@ -236,8 +386,11 @@ Die Adresse genau mit `http://` und `:8080` eingeben.
 
 **Android: Das Bild ruckelt.** Menü → *Qualität* → *Sparsam*. Viele Effekte gleichzeitig (Glow, Trails) kosten auf schwachen Boxen Leistung.
 
-**Android-Update lässt sich nicht installieren („App nicht installiert“).** Versionen vor 1.1.0 gab es nicht als signierte APK –
-in diesem Fall die alte App einmal deinstallieren. Ab 1.1.0 klappen Updates direkt.
+**Android: „App nicht installiert“ / Paketkonflikt.** Auf dem Gerät ist eine Version mit anderer Signatur installiert, z. B. ein Testbuild vor 1.1.0.
+Die alte App einmal **deinstallieren** (Einstellungen und Logos gehen dabei verloren), dann die APK neu installieren. Ab 1.1.0 klappen Updates direkt.
+Hilft das nicht: Android-Version prüfen (mindestens 8) und die APK neu herunterladen.
+
+**LAN-Sync findet den anderen Rechner nicht / kein Art-Net.** Meist ist es die Firewall, siehe [Firewall im Club-LAN](#firewall-im-club-lan-ohne-internet).
 
 ## Build aus dem Quellcode
 
@@ -266,26 +419,28 @@ danach `cd android && ./gradlew assembleDebug` oder den Ordner `android/` in And
 | Tag `vX.Y.Z` pushen | Windows-EXE, Linux-AppImages und signierte APK als GitHub-Release `vX.Y.Z` |
 
 ```bash
-git tag v1.2.0 && git push origin v1.2.0
+git tag v2.0.1 && git push origin v2.0.1
 ```
 
 Die Versionsnummer wird beim Release aus dem Tag übernommen. Die APK wird mit dem Keystore aus den Repository-Secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` und `ANDROID_KEY_PASSWORD` signiert
-(fehlen sie, entsteht eine Debug-signierte APK). **Den Keystore sicher aufbewahren** – ohne ihn lassen sich keine Updates
-über eine installierte App mehr installieren.
+und vor dem Hochladen geprüft (`scripts/verify-apk.sh`: Signatur v1/v2/v3, Schlüssel, Ausrichtung, Version). Fehlen die Secrets,
+bricht das Release ab; Testläufe erzeugen dann nur eine `…-android-TEST.apk` mit eigener App-ID.
+**Den Keystore sicher aufbewahren** – ohne ihn lassen sich keine Updates über eine installierte App mehr installieren.
 
 ### Projektstruktur
 
 ```
 main.js              Electron-Main-Prozess: Fenster, Einstellungen, Datenordner, IPC
+src/main/            Spout-Ausgabe, LAN-Sync, Art-Net-Empfang
 preload.js           sichere Bridge zwischen den Fenstern (window.bridge)
-src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js), Logo-Layer
+src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js, ceiling*.js), Logo-Layer, Clips, Raum-Übergabe
 src/control/         Control-Oberfläche: UI, MIDI, Quick-Pads, Verlaufsgraph
 src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.js), Text-Logos,
                      bridge-web.js (Control-Oberfläche in der Android-App / Web-Remote)
 src/tv/              Android/TV: Vollbild-Output + Overlay (tv.js), Einstellungs-Hub (hub.js)
 android/             Capacitor-Projekt inkl. Web-Remote-Server (WallRemotePlugin.java)
-scripts/             build-web.js (www/ für Capacitor), android-icons.js
+scripts/             build-web.js (www/ für Capacitor), android-icons.js, verify-apk.sh (Prüfung der APK)
 build/               App-Icon
 .github/workflows/   Build & Release für alle Plattformen
 ```
@@ -299,6 +454,7 @@ Alle Plattformen teilen sich dieselbe Engine (`src/output`, `src/control`, `src/
 ## Datenschutz
 
 The Wall Control sendet keine Daten ins Internet, enthält keine Werbung und kein Tracking. Audio wird nur lokal analysiert und nicht aufgezeichnet.
+LAN-Sync und Art-Net sind ab Werk ausgeschaltet und arbeiten nur im lokalen Netz, unverschlüsselt.
 Die Web-Remote der Android-App ist nur im lokalen Netz erreichbar und lässt sich im Menü abschalten.
 
 ## Credits & Kontakt
