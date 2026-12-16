@@ -605,7 +605,7 @@
     draw(R, st) {
       const { ctx, L, N, dt, a } = R;
       const vivid = bright(R, opt(R, 2) === 1);
-      const lanes = Math.min(N, Math.max(4, Math.round(N / 3))), cols = 12 + Math.round(R.density * 14);
+      const lanes = Math.min(N, Math.max(4, Math.round(N / 3))), cols = 12 + Math.round(R.fieldDensity * 14);
       if (!st.board || st.lanes !== lanes || st.cols !== cols) {
         Object.assign(st, { lanes, cols, cur: null, flash: null, board: Array.from({ length: cols }, () => new Array(lanes).fill(-1)) });
       }

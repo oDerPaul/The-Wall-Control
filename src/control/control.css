@@ -34,7 +34,7 @@ header .stat b { max-width: 190px; }
 .bri { display: grid; grid-template-columns: 74px 1fr 40px; align-items: center; gap: 6px; }
 .bri label { font-size: 11px; color: var(--dim); }
 .bri output { font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
-.bri input { height: 14px; }
+.bri input { height: 13px; }
 .bri.master label { color: var(--text); font-weight: 700; }
 
 .blackout {
@@ -216,6 +216,7 @@ kbd { background: #262c38; border-radius: 3px; padding: 0 5px; font-size: 11px; 
 .tpad.down small { color: #333; }
 .tpad.mom { border-style: dashed; }
 .tpad.active { border-color: var(--acc); box-shadow: inset 0 0 0 2px var(--acc); }
+.tpad.latched small { color: inherit; }
 .tpad.latched { background: var(--acc2); border-color: #fff; color: #fff; box-shadow: 0 0 18px #ff2bd6aa; }
 .tpad .thumbp { width: 100%; height: 34px; background: #000 center/contain no-repeat; border-radius: 4px; }
 .tpad .sw { display: flex; gap: 3px; }
@@ -339,3 +340,14 @@ html:not(.ceiling) .ceiling-only, html.ceiling .wall-only { display: none !impor
 .shot .edit input[type=text] { flex: 1; min-width: 0; background: #0a0c10; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font: inherit; }
 .shot input[type=color] { width: 44px; height: 32px; padding: 2px; background: #0a0c10; border: 1px solid var(--line); border-radius: 6px; }
 .tpad.shotpad { border-color: var(--acc2); }
+
+/* Clips & Memes */
+.shot.clip .top { grid-template-columns: 54px 1fr 34px; }
+.cthumb { background: #000 center/contain no-repeat; border-radius: 5px; min-height: 34px; }
+.shot .fire.down { background: #fff; color: #000; }
+.shot .fire.latched { background: var(--acc2); color: #fff; border-color: #fff; }
+.shot .fire { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shot .fire small { float: right; color: var(--dim); font-weight: 500; font-size: 10.5px; line-height: 1.9; }
+.shot .fire.down small, .shot .fire.latched small { color: inherit; }
+.playing { box-shadow: 0 0 0 2px var(--acc); }
+.shot .kc { width: 26px; height: 26px; padding: 0; border: 1px solid #555; }

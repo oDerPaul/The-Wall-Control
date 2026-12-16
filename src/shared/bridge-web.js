@@ -122,6 +122,7 @@
     onStatus: (fn) => listeners.status.push(fn),
     pickLogos,
     pickVideos: () => Promise.resolve([]),     // Video-Clips nur in der Desktop-Version
+    pickClips: () => Promise.resolve([]),      // Clip-Overlays ebenso
     appInfo: () => request('appInfo'),
     openUrl: (url) => { if (/^https:\/\//.test(String(url))) window.open(url, '_blank', 'noopener'); },
     getDisplays: () => Promise.resolve([]),

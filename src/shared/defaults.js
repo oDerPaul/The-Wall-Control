@@ -54,6 +54,9 @@ const DEFAULTS = {
     switchBeats: 32,          // Clip-Wechsel alle N Beats (0 = nie)
     fit: 'cover',             // 'cover' (füllend) | 'contain' (ganz sichtbar)
   },
+  clips: {
+    items: [],                // Meme-/Clip-Overlays: [{ path, url, kind:'video'|'anim'|'image', …META.CLIPS.clean() }]
+  },
   auto: {
     enabled: false,
     mode: 'time',   // 'time' | 'beats'
@@ -78,7 +81,7 @@ const DEFAULTS = {
     pad: {          // Touch-Quick-Pad-Sidebar
       open: true,
       width: 380,
-      blocks: { flashes: true, latch: true, colors: true, scenes: true, presets: true },
+      blocks: { flashes: true, clips: true, latch: true, colors: true, scenes: true, presets: true },
     },
     collapsed: {},  // eingeklappte Bereiche im Control-Fenster: { [bereich]: true }
   },
@@ -147,6 +150,7 @@ const DEFAULTS = {
     brightness: 0.85,       // Gesamtausgabe
     bgBrightness: 1,        // nur Visual-Hintergrund
     logoBrightness: 1,      // nur Logo
+    filter: 1,              // Effekt-Filter wie am DJ-Mixer: 1 = offen, 0 = Visual ausgedünnt, schmal und dunkel
     blackout: false,
   },
   output: {

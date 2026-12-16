@@ -18,6 +18,7 @@
     <div class="swatches" id="stColors"></div>
     <canvas id="graph" class="graph" width="300" height="46" title="Verlauf der letzten 15 s: Bass (rot) · Mitten (gelb) · Höhen (cyan) · Striche = Kicks · grau hinterlegt = Break"></canvas>
     <div class="master-quick">
+      <div class="bri"><label>Filter</label><input type="range" data-path="master.filter" data-reset="1" min="0" max="1" step="0.01" title="Effekt-Filter wie am DJ-Mixer: nach links = weniger Elemente, schmaler, dunkler · Doppelklick = ganz offen"><output data-out="master.filter" data-fmt="pct"></output></div>
       <div class="bri"><label>Hintergrund</label><input type="range" data-path="master.bgBrightness" min="0" max="1" step="0.01"><output data-out="master.bgBrightness" data-fmt="pct"></output></div>
       <div class="bri"><label>Logo</label><input type="range" data-path="master.logoBrightness" min="0" max="1" step="0.01"><output data-out="master.logoBrightness" data-fmt="pct"></output></div>
       <div class="bri master"><label>Master</label><input type="range" data-path="master.brightness" min="0" max="1" step="0.01"><output data-out="master.brightness" data-fmt="pct"></output></div>
@@ -255,6 +256,14 @@
         Eigene Dateien verwenden (z. B. einen Musikclip, den du selbst besitzt). Dichte = Kontrast/Sättigung.</div>
     </section>
 
+    <!-- ================= CLIPS & MEMES ================= -->
+    <section class="card electron-only wall-only" data-sec="clips">
+      <h2>Clips &amp; Memes <small>Overlay über Visual und Logo</small></h2>
+      <div class="row"><button id="clipAdd" class="grow">+ GIFs / Videos / Bilder laden</button></div>
+      <div id="clipList" class="shots"></div>
+      <div class="hint" id="clipHint"></div>
+    </section>
+
     <!-- ================= MIDI ================= -->
     <section class="card wide2" data-sec="midi">
       <h2>MIDI-Steuerung</h2>
@@ -267,6 +276,7 @@
       <div class="row">
         <button id="midiAdd" class="grow">+ Neue Zuordnung</button>
         <button id="midiQuick" title="Legt Zuordnungen für Presets 1–8 an (danach Learn klicken)">+ 8 Preset-Slots</button>
+        <button id="midiClips" class="electron-only wall-only" title="Legt für jeden Clip eine Zuordnung an (danach Learn klicken)">+ Alle Clips</button>
         <button id="midiShots" class="electron-only ceiling-only" title="Legt Zuordnungen für die 8 Decken-Flashes an (danach Learn klicken)">+ 8 Decken-Flashes</button>
       </div>
       <div class="hint">„Learn“ klicken → Taste/Regler am MIDI-Gerät bewegen. <kbd>Esc</kbd> bricht ab.<br>

@@ -41,6 +41,8 @@ function resolveDataDir() {
 }
 const DATA_DIR = resolveDataDir();
 const LOGO_DIR = path.join(DATA_DIR, 'logos');
+const CLIP_DIR = path.join(DATA_DIR, 'clips');
+const CLIP_COPY_MAX = 200 * 1024 * 1024;   // größere Videos bleiben an ihrem Ort
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -61,25 +63,30 @@ let boundsTimer = null;
 // ---------------------------------------------------------------- Settings
 const settingsFile = () => path.join(DATA_DIR, 'settings.json');
 
-// Logo-Datei in den Datenordner kopieren (Logos bleiben erhalten, auch wenn das Original verschoben wird)
-function storeLogo(src) {
+// Datei in den Datenordner kopieren (Logos/Clips bleiben erhalten, auch wenn das Original verschoben wird)
+const storeLogo = (src) => storeFile(src, LOGO_DIR);
+function storeClip(src) {
+  try { if (fs.statSync(src).size > CLIP_COPY_MAX) return src; } catch (_) { return src; }
+  return storeFile(src, CLIP_DIR);
+}
+function storeFile(src, dir) {
   try {
-    if (path.dirname(path.resolve(src)).toLowerCase() === path.resolve(LOGO_DIR).toLowerCase()) return src;
-    fs.mkdirSync(LOGO_DIR, { recursive: true });
-    const ext = path.extname(src), base = path.basename(src, ext).replace(/[^\w\-. ]+/g, '_').slice(0, 60) || 'logo';
-    let dst = path.join(LOGO_DIR, base + ext), n = 2;
+    if (path.dirname(path.resolve(src)).toLowerCase() === path.resolve(dir).toLowerCase()) return src;
+    fs.mkdirSync(dir, { recursive: true });
+    const ext = path.extname(src), base = path.basename(src, ext).replace(/[^\w\-. ]+/g, '_').slice(0, 60) || 'datei';
+    let dst = path.join(dir, base + ext), n = 2;
     while (fs.existsSync(dst)) {
       if (fs.statSync(dst).size === fs.statSync(src).size) return dst;   // schon übernommen
-      dst = path.join(LOGO_DIR, `${base}-${n++}${ext}`);
+      dst = path.join(dir, `${base}-${n++}${ext}`);
     }
     fs.copyFileSync(src, dst);
     return dst;
   } catch (_) { return src; }
 }
 // gespeicherten Pfad auflösen (z. B. nach Umzug der portablen EXE auf einen anderen Laufwerksbuchstaben)
-function resolveLogoPath(p) {
+function resolvePath(p, dir) {
   if (p && fs.existsSync(p)) return p;
-  const alt = p && path.join(LOGO_DIR, path.basename(p));
+  const alt = p && path.join(dir, path.basename(p));
   return alt && fs.existsSync(alt) ? alt : null;
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -122,7 +129,7 @@ function loadSettings() {
   const common = (it) => logoCommon(it, groupIds);
   const isText = (it) => it && it.type === 'text' && it.id;
   s.logo.items = (s.logo.items || [])
-    .map((it) => (isText(it) || !it ? it : { ...it, path: resolveLogoPath(it.path) }))
+    .map((it) => (isText(it) || !it ? it : { ...it, path: resolvePath(it.path, LOGO_DIR) }))
     .filter((it) => isText(it) || (it && it.path))
     .map((it) => (isText(it) ? it : { ...it, path: storeLogo(it.path) }))
     .map((it) => (isText(it)
@@ -137,8 +144,14 @@ function loadSettings() {
   s.videos.items = (Array.isArray(s.videos.items) ? s.videos.items : [])
     .filter((v) => v && v.path && fs.existsSync(v.path))
     .map((v) => ({ path: v.path, name: v.name || path.basename(v.path), url: pathToFileURL(v.path).href, on: v.on !== false }));
+  // Meme-/Clip-Overlays
+  s.clips.items = (Array.isArray(s.clips.items) ? s.clips.items : [])
+    .map((c) => (c && c.id && c.path ? { ...c, path: resolvePath(c.path, CLIP_DIR) } : null))
+    .filter((c) => c && c.path)
+    .map((c) => clipItem(c.path, c));
   if (!isObj(s.visual.presetCfg)) s.visual.presetCfg = {};
   s.master.blackout = false; // nie im Blackout starten
+  s.master.filter = 1;       // … und nie mit zugedrehtem Filter
   // LED-Decke
   if (!['wall', 'ceiling'].includes(s.surface)) s.surface = 'wall';
   if (!isObj(s.ceiling)) s.ceiling = clone(DEFAULTS.ceiling);
@@ -151,6 +164,8 @@ function loadSettings() {
   s.output.spout.height = Spout.cleanSize(s.output.spout.height, DEFAULTS.output.spout.height);
   return s;
 }
+
+const clipItem = (p, c) => ({ ...META.CLIPS.clean(c), path: p, url: pathToFileURL(p).href, kind: META.CLIPS.kindOf(p) });
 
 // Einheitliche Logo-Felder (Rolle, Chroma-Key, eigene Effekte …) – auch für Altdaten
 const FX_KEYS = ['bounce', 'flash', 'strobe', 'rgb', 'echo', 'scan', 'flip', 'wobble', 'shake', 'pixel', 'slice', 'outline', 'split'];
@@ -402,7 +417,7 @@ function setupIpc() {
     const r = await dialog.showOpenDialog(controlWin, {
       title: 'Logo(s) laden',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'] }],
+      filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'apng', 'bmp', 'svg'] }],
     });
     if (r.canceled) return [];
     return r.filePaths.map((orig) => {
@@ -419,6 +434,17 @@ function setupIpc() {
     });
     if (r.canceled) return [];
     return r.filePaths.map((p) => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href, on: true }));
+  });
+
+  ipcMain.handle('clip:pick', async () => {
+    const r = await dialog.showOpenDialog(controlWin, {
+      title: 'Clips / Memes laden',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'GIFs, Videos, Bilder', extensions: Object.values(META.CLIPS.EXT).flat() }],
+    });
+    if (r.canceled) return [];
+    const id = Date.now().toString(36);
+    return r.filePaths.map((orig, i) => clipItem(storeClip(orig), { id: `clip${id}${i}`, name: path.basename(orig, path.extname(orig)) }));
   });
 
   ipcMain.handle('spout:get', spoutInfo);

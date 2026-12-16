@@ -35,6 +35,7 @@ aufgelösten RGB-LED-Wänden gut aussieht.
 - [Android, Android TV & Fire TV (APK)](#android-android-tv--fire-tv-apk)
 - [Einbindung in Resolume Arena](#einbindung-in-resolume-arena-spout-nur-windows)
 - [LED-Decke (parallele Streifen)](#led-decke-parallele-streifen)
+- [Clips & Memes](#clips--memes)
 - [Bedienung & Tastenkürzel](#bedienung--tastenkürzel)
 - [Tipps für den Club-Einsatz](#tipps-für-den-club-einsatz)
 - [Häufige Fragen & Fehlerbehebung](#häufige-fragen--fehlerbehebung)
@@ -79,7 +80,7 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
   Chomp-Chase, Arcade-Aliens und Acid-Smiley. Jedes Preset hat eigene Regler.
 - **Stabiler Auto-Switch:** wechselt nur zwischen den **aktivierten Presets (★)**, mit Mindest-Haltezeit, Übergangs-Sperre und Wechsel beim Drop.
 - **Farben:** reine LED-Paletten oder eigene Farben. Per Haken legst du fest, welche Paletten der **Auto-Farbwechsel** nutzen darf.
-- **Logo-Verwaltung:** Bild-Logos (PNG/JPG/SVG/GIF) und **Text-Logos** (u. a. eingebaute Blockschrift, Bahnschrift).
+- **Logo-Verwaltung:** Bild-Logos (PNG/JPG/SVG), **animierte Logos** (GIF/WebP/APNG) und **Text-Logos** (u. a. eingebaute Blockschrift, Bahnschrift).
   Dazu kommen ein **Chroma Key** pro Logo (mit Pipette), Invertieren, Basis- und DJ-Logos mit Rotation, Gruppen,
   Effekte und Auftritt pro Logo sowie ein FX-Director.
 - **MIDI-Learn:** jede Aktion und jeder Regler auf Tasten, Pads, Fader oder Drehregler legbar.
@@ -100,6 +101,7 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 | Mikrofon / Audio-Interface | ✅ | ✅ | ✅ (auch USB-Audio) |
 | Test-Beat / Tap-Tempo | ✅ | ✅ | ✅ (automatisch ohne Mikrofon) |
 | MIDI-Controller | ✅ | ✅ | –* |
+| Clip-/Meme-Overlays (GIF, MP4, WebM) | ✅ | ✅ | – (nur animierte GIF-Logos bis 600 KB) |
 | LED-Decken-Modus mit 18 Presets und Flashes | ✅ | ✅ | – |
 | Direkte Spout-Ausgabe für Resolume | ✅ | – (Resolume gibt es nicht für Linux) | – |
 | Video-Clips | ✅ | ✅ | – |
@@ -217,6 +219,20 @@ Fünfmal schnell drücken heißt fünf Balken, die alle bis zum Ende laufen. Bla
 
 Logos und Video-Clips gibt es nur im Wand-Modus.
 
+## Clips & Memes
+
+Kurze Clips per Knopfdruck über Visual und Logo legen (Windows und Linux, LED-Wand).
+
+1. Im Bereich *Clips & Memes* GIFs, Videos oder Bilder laden. Jeder Clip erscheint auch als Quick-Pad.
+2. Über ⚙ den Modus wählen: **One-Shot** läuft durch, **Halten** läuft, solange gedrückt wird, **An / Aus** rastet ein.
+3. Greenscreen: *Chroma-Key* anhaken und die Farbe wählen. Clips auf schwarzem Grund: *Schwarz → transparent*.
+4. MIDI: *+ Alle Clips*, dann je Zeile *Learn* und die Taste drücken. Der Modus des Clips gilt auch dort.
+
+Videos laufen stumm. Strobe, Master und Blackout liegen über den Clips. Ein Browser-taugliches Format ist nötig: H.264-MP4 oder WebM.
+
+**Effekt-Filter:** Der Regler oben im Control-Fenster (MIDI: *Regler: Effekt-Filter*) nimmt dem Visual vor dem Drop stufenlos
+die Energie. Logo, Clips und Flashes bleiben voll sichtbar. Doppelklick öffnet ihn wieder ganz.
+
 ## Bedienung & Tastenkürzel
 
 | Taste | Aktion |
@@ -307,7 +323,7 @@ Die Versionsnummer wird beim Release aus dem Tag übernommen. Die APK wird mit d
 ```
 main.js              Electron-Main-Prozess: Fenster, Einstellungen, Datenordner, IPC
 preload.js           sichere Bridge zwischen den Fenstern (window.bridge)
-src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js, ceiling*.js), Logo-Layer
+src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js, ceiling*.js), Logo-Layer, Clips
 src/control/         Control-Oberfläche: UI, MIDI, Quick-Pads, Verlaufsgraph
 src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.js), Text-Logos,
                      bridge-web.js (Control-Oberfläche in der Android-App / Web-Remote)

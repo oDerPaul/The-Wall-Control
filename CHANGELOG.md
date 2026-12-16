@@ -13,7 +13,16 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   jeder Druck startet eine eigene Instanz, die immer bis zum Ende läuft.
 - In ruhigen Passagen blendet die Decke auf Wunsch auf Ambient-Flow, Schneefall oder Tetris über.
 
-### Neu – MIDI
+### Neu – Clips & Memes (Windows & Linux, LED-Wand)
+- **Overlays** aus GIF, WebP, MP4, WebM und Bildern über Visual und Logo, auf Quick-Pads und MIDI-Tasten.
+  Je Clip: *One-Shot*, *Halten* oder *An/Aus*, Größe, Position, Chroma-Key, Schwarz → transparent, Einfärben, Retro-Pixel, Bass-Bounce.
+- Blackout bricht alle Clips ab. Dateien bis 200 MB werden in den Datenordner kopiert und wandern mit dem USB-Stick mit.
+
+### Neu – Logos
+- **Animierte Logos** (GIF, WebP, APNG) mit allen Logo-Funktionen: Chroma-Key, Invertieren, Effekte, Gruppen, Auto-Wechsel.
+
+### Neu – MIDI & Regler
+- **Effekt-Filter** wie am DJ-Mixer (oben im Control-Fenster und als MIDI-Fader): dünnt das Visual stufenlos aus und dunkelt es ab.
 - Neue Fader-Ziele: Hintergrund- und Logo-Helligkeit, Stärke und Tempo der Decken-Balken.
 
 ### Neu – Windows
@@ -22,6 +31,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Schlägt der Start fehl, läuft automatisch das normale Output-Fenster weiter.
 
 ### Behoben
+- Angaben in Sekunden (Auto-Switch, Logo-Wechsel, Übergänge) liefen mit FPS-Limit rund 1,5× zu schnell und stimmen jetzt.
+  Das gewohnte Tempo der Visuals bleibt gleich.
 - Das Control-Fenster nannte einen falschen Namen für das Output-Fenster.
 
 ## [1.1.0] – 2026-12-05

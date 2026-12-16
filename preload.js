@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('bridge', {
 
   pickLogos: () => ipcRenderer.invoke('logo:pick'),
   pickVideos: () => ipcRenderer.invoke('video:pick'),
+  pickClips: () => ipcRenderer.invoke('clip:pick'),
   appInfo: () => ipcRenderer.invoke('app:info'),
   openUrl: (url) => ipcRenderer.send('openUrl', url),
   getDisplays: () => ipcRenderer.invoke('displays:get'),

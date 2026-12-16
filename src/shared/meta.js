@@ -42,8 +42,8 @@
       { name: 'Streifen bunt', type: 'strips',    dir: 'fwd', width: 0.25, speed: 0.5,  color: 'multi',   amount: 0.3, dur: 0.8 },
       { name: 'Color-Burst',   type: 'strobe',    dir: 'fwd', width: 0.25, speed: 0.5,  color: 'multi',   amount: 0.8, dur: 0.8 },
     ],
-    // Regler 0…1 → Sekunden, die ein Balken über die ganze Decke braucht (3 s … 0,15 s)
-    beamTime: (speed) => 3 * Math.pow(0.05, num(speed, 0, 1, 0.5)),
+    // Regler 0…1 → Sekunden, die ein Balken über die ganze Decke braucht (2 s … 0,1 s)
+    beamTime: (speed) => 2 * Math.pow(0.05, num(speed, 0, 1, 0.5)),
     cleanShot(s, i) {
       const d = CEILING.SHOTS[i];
       if (!s || typeof s !== 'object') return { ...d };
@@ -67,7 +67,38 @@
     },
   };
 
+  // ------------------------------------------------------------ Clip-/Meme-Overlays
+  const CLIPS = {
+    MODES: [['shot', 'One-Shot (läuft durch)'], ['hold', 'Halten'], ['toggle', 'An / Aus']],
+    EXT: { video: ['mp4', 'webm', 'm4v', 'mov', 'ogv'], anim: ['gif', 'webp', 'apng'], image: ['png', 'jpg', 'jpeg', 'bmp', 'svg'] },
+    kindOf(file) {
+      const e = String(file).split('.').pop().toLowerCase();
+      return Object.keys(CLIPS.EXT).find((k) => CLIPS.EXT[k].includes(e)) || 'image';
+    },
+    // alle Einstellungen eines Clips (ohne path/url), fehlende Werte aufgefüllt
+    clean(c) {
+      const k = c.key && typeof c.key === 'object' ? c.key : {};
+      return {
+        id: String(c.id),
+        name: String(c.name || 'Clip').slice(0, 60),
+        mode: CLIPS.MODES.some(([m]) => m === c.mode) ? c.mode : 'shot',
+        loops: Math.round(num(c.loops, 1, 20, 1)),        // One-Shot: so oft abspielen (GIF/Video)
+        dur: num(c.dur, 0.2, 30, 2),                      // One-Shot: Standzeit für Standbilder in Sekunden
+        fit: c.fit === 'cover' ? 'cover' : 'contain',
+        size: num(c.size, 0.05, 2, 1),
+        x: num(c.x, -1, 1, 0),
+        y: num(c.y, -1, 1, 0),
+        key: { on: !!k.on, color: /^#[0-9a-f]{6}$/i.test(k.color || '') ? k.color : '#00ff00', tol: num(k.tol, 0, 1, 0.35), soft: num(k.soft, 0, 1, 0.2) },
+        luma: !!c.luma,                                   // Schwarz → transparent
+        tint: num(c.tint, 0, 1, 0),
+        pixel: num(c.pixel, 0, 1, 0),
+        bounce: num(c.bounce, 0, 1, 0.3),
+      };
+    },
+  };
+
   const META = {
+    CLIPS,
     CEILING,
     PRESETS: [
       { id: 'eq',         name: 'Balken-Equalizer' },

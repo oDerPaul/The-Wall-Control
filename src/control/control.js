@@ -1,7 +1,7 @@
 // Control-Fenster: bindet alle Regler an die Settings, zeigt Live-Status, MIDI & Szenen.
 
 (async function () {
-  const { PRESETS, PALETTES, GENRES, SCENE_SLOTS, CEILING } = window.META;
+  const { PRESETS, PALETTES, GENRES, SCENE_SLOTS, CEILING, CLIPS } = window.META;
   const bridge = window.bridge;
   // Plattform: win32 / linux (Electron) · android (TV-App) · remote (Browser im WLAN)
   const PLATFORM = bridge.platform || 'win32';
@@ -90,6 +90,7 @@
     if (path === 'ceiling.shots') { renderShots(); renderPad(); renderMidiMaps(); }
     if (/^ceiling\.(strips|px|orient)$/.test(path)) renderCeilingInfo();
     if (path.startsWith('videos')) renderVideos();
+    if (path.startsWith('clips')) { renderClips(); renderPad(); renderMidiMaps(); }
     if (path === 'logo.lumaKey') renderLogoDetail();
     if (path === 'palette' || path.startsWith('customColors') || path.startsWith('paletteAuto')) { renderPalettes(); renderCustomColors(); }
     if (path === 'logo' || path.startsWith('logo.items')
@@ -264,6 +265,133 @@
     set('videos.items', l);
   };
   $('videoShow').onclick = () => set('visual.preset', PRESETS.findIndex((p) => p.id === 'video'));
+
+  // ---- Clips & Memes (Overlays)
+  let clipEdit = '';
+  const thumbs = new Map();    // url → Vorschaubild (Videos: Standbild aus dem Clip)
+  function clipThumb(c, el) {
+    const show = (u) => { el.style.backgroundImage = `url("${u}")`; };
+    if (c.kind !== 'video') { show(c.url); return; }
+    if (thumbs.has(c.url)) { thumbs.get(c.url).then((u) => u && show(u)); return; }
+    thumbs.set(c.url, new Promise((res) => {
+      const v = document.createElement('video');
+      v.muted = true; v.preload = 'auto';
+      const done = (u) => { v.removeAttribute('src'); v.load(); res(u); };
+      v.addEventListener('error', () => res(''), { once: true });
+      v.addEventListener('loadeddata', () => { v.currentTime = Math.min(1, (v.duration || 0) / 3); }, { once: true });
+      v.addEventListener('seeked', () => {
+        const cv = document.createElement('canvas'), k = 96 / Math.max(v.videoWidth, v.videoHeight, 1);
+        cv.width = Math.max(1, Math.round(v.videoWidth * k)); cv.height = Math.max(1, Math.round(v.videoHeight * k));
+        try { cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); done(cv.toDataURL()); } catch (_) { done(''); }
+      }, { once: true });
+      v.src = c.url;
+    }));
+    clipThumb(c, el);
+  }
+  const clipLatch = (c) => 'clip-' + c.id;
+  function fireClip(c) {
+    if (c.mode === 'toggle') toggleLatch(clipLatch(c), 'clip', c.id);
+    else bridge.cmd('clip', c.id);
+  }
+  // Knopf oder Pad je nach Modus verdrahten
+  function bindClip(el, c) {
+    el.dataset.clip = c.id;
+    if (c.mode === 'hold') bindHold(el, 'ui-clip-' + c.id, 'clip', c.id);
+    else if (c.mode === 'toggle') {
+      el.dataset.latch = clipLatch(c);
+      el.classList.toggle('latched', heldUi.has('latch-' + clipLatch(c)));
+      bindTap(el, () => fireClip(c));
+    } else {
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return;
+        e.preventDefault();
+        fireClip(c);
+        el.classList.add('hit');
+        setTimeout(() => el.classList.remove('hit'), 90);
+      });
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+  }
+  function releaseClip(c) {
+    for (const id of ['latch-' + clipLatch(c), 'ui-clip-' + c.id]) if (heldUi.has(id)) mom(id, null, false);
+  }
+  const modeName = (c) => (c.mode === 'hold' ? 'halten' : c.mode === 'toggle' ? 'an/aus' : 'One-Shot');
+  function renderClips() {
+    const box = $('clipList'), list = S.clips.items;
+    for (const [pid, o] of [...pointerOwner]) if (box.contains(o.el)) releasePointer(pid);
+    box.innerHTML = '';
+    for (const c of list) {
+      const row = document.createElement('div');
+      row.className = 'shot clip';
+      row.innerHTML = `<div class="top"><div class="cthumb"></div><button class="fire">${esc(c.name)}<small>${modeName(c)}</small></button>
+        <button class="gear" title="Einstellen">${clipEdit === c.id ? '✓' : '⚙'}</button></div>`;
+      clipThumb(c, row.querySelector('.cthumb'));
+      bindClip(row.querySelector('.fire'), c);
+      row.querySelector('.gear').onclick = () => { clipEdit = clipEdit === c.id ? '' : c.id; renderClips(); };
+      if (clipEdit === c.id) row.append(clipEditor(c));
+      box.append(row);
+    }
+    $('clipHint').textContent = clipErr ? '⚠ ' + clipErr : list.length
+      ? 'Auch als Quick-Pad und per MIDI („Clip / Meme abspielen“). Blackout bricht alle Clips ab.'
+      : 'Noch keine Clips geladen. Möglich sind GIF, WebP, MP4, WebM und Bilder; Videos laufen stumm.';
+  }
+  $('clipAdd').onclick = async () => {
+    const picked = await bridge.pickClips();
+    if (picked.length) set('clips.items', [...S.clips.items, ...picked]);
+  };
+  function clipEditor(c) {
+    const ed = document.createElement('div');
+    ed.className = 'edit';
+    // Regler ändern nur den Wert (kein Neuaufbau), alles andere zeichnet die Liste neu
+    const patch = (p, quiet) => (quiet ? setQuiet : set)('clips.items', S.clips.items.map((x) => (x.id === c.id ? { ...x, ...p } : x)));
+    const now = () => S.clips.items.find((x) => x.id === c.id) || c;
+    const opts = (l, v) => l.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    ed.innerHTML = `
+      <div class="row"><input type="text" maxlength="60" value="${esc(c.name)}"><button class="del" title="Clip entfernen">🗑</button></div>
+      <div class="row"><select data-k="mode" class="grow">${opts(CLIPS.MODES, c.mode)}</select>
+        <select data-k="fit" class="grow">${opts([['contain', 'Ganz sichtbar'], ['cover', 'Wandfüllend']], c.fit)}</select></div>
+      <div class="rs"></div>
+      <div class="row"><label class="chk"><input type="checkbox" data-c="luma"${c.luma ? ' checked' : ''}> Schwarz → transparent</label></div>
+      <div class="row"><label class="chk"><input type="checkbox" data-c="key"${c.key.on ? ' checked' : ''}> Chroma-Key</label>
+        ${['#00ff00', '#0000ff', '#ffffff', '#000000'].map((h) => `<button class="kc" data-h="${h}" style="background:${h}"></button>`).join('')}
+        <input type="color" value="${c.key.color}"></div>
+      <div class="rk"></div>`;
+    ed.querySelector('input[type=text]').addEventListener('change', (e) => patch({ name: e.target.value.trim() || c.name }));
+    ed.querySelector('.del').onclick = () => { releaseClip(c); clipEdit = ''; set('clips.items', S.clips.items.filter((x) => x.id !== c.id)); };
+    ed.querySelectorAll('select').forEach((el) => {
+      el.addEventListener('change', () => { if (el.dataset.k === 'mode') releaseClip(c); patch({ [el.dataset.k]: el.value }); });
+    });
+    ed.querySelector('[data-c=luma]').onchange = (e) => patch({ luma: e.target.checked });
+    const key = (p, quiet) => patch({ key: { ...now().key, ...p } }, quiet);
+    ed.querySelector('[data-c=key]').onchange = (e) => key({ on: e.target.checked });
+    ed.querySelectorAll('.kc').forEach((b) => { b.onclick = () => key({ on: true, color: b.dataset.h }); });
+    const col = ed.querySelector('input[type=color]');
+    col.addEventListener('input', () => key({ on: true, color: col.value }, true));
+    col.addEventListener('change', () => key({ on: true, color: col.value }));
+    const slider = (box, label, lo, hi, step, val, fmt, put) => {
+      const d = document.createElement('div');
+      d.className = 'ctl';
+      d.innerHTML = `<label>${label} <output>${fmt(val)}</output></label><input type="range" min="${lo}" max="${hi}" step="${step}" value="${val}">`;
+      const inp = d.querySelector('input');
+      inp.addEventListener('input', () => { put(+inp.value); d.querySelector('output').textContent = fmt(+inp.value); });
+      box.append(d);
+    };
+    const rs = ed.querySelector('.rs'), rk = ed.querySelector('.rk');
+    const val = (k) => (v) => patch({ [k]: v }, true);
+    if (c.mode === 'shot' && c.kind === 'image') slider(rs, 'Standzeit', 0.2, 10, 0.1, c.dur, (v) => v.toFixed(1) + ' s', val('dur'));
+    else if (c.mode === 'shot') slider(rs, 'Durchläufe', 1, 20, 1, c.loops, (v) => v + '×', val('loops'));
+    slider(rs, 'Größe', 0.05, 2, 0.01, c.size, FMT.pct, val('size'));
+    slider(rs, 'Position X', -1, 1, 0.01, c.x, FMT.pos, val('x'));
+    slider(rs, 'Position Y', -1, 1, 0.01, c.y, FMT.pos, val('y'));
+    slider(rs, 'Bass-Bounce', 0, 1, 0.01, c.bounce, FMT.pct, val('bounce'));
+    slider(rs, 'Einfärben (aktuelle Farbe)', 0, 1, 0.01, c.tint, FMT.pct, val('tint'));
+    slider(rs, 'Retro-Pixel', 0, 1, 0.01, c.pixel, FMT.pct, val('pixel'));
+    if (c.key.on) {
+      slider(rk, 'Toleranz', 0, 1, 0.01, c.key.tol, FMT.pct, (v) => key({ tol: v }, true));
+      slider(rk, 'Kanten-Weichheit', 0, 1, 0.01, c.key.soft, FMT.pct, (v) => key({ soft: v }, true));
+    }
+    return ed;
+  }
 
   function renderFavCount() {
     const n = favList().filter((x) => x === true).length;
@@ -881,8 +1009,8 @@
       if (id.startsWith('midi-') && !withMidi) continue;   // MIDI funktioniert auch ohne Fokus – nicht bei blur lösen
       mom(id, null, false);
     }
-    document.querySelectorAll('.hold.down, .tpad.down').forEach((b) => b.classList.remove('down'));
-    if (withLatch) document.querySelectorAll('.tpad.latched').forEach((b) => b.classList.remove('latched'));
+    document.querySelectorAll('.down').forEach((b) => b.classList.remove('down'));
+    if (withLatch) document.querySelectorAll('.latched').forEach((b) => b.classList.remove('latched'));
   }
   function bindHold(el, id, type, arg) {
     el.addEventListener('pointerdown', (e) => {
@@ -906,7 +1034,7 @@
     if (e.pointerType === 'mouse' || !pointerOwner.size) {
       // keine Pointer mehr unten → verwaiste UI-Holds auflösen
       for (const id of [...heldUi]) if (id.startsWith('ui-') && ![...pointerOwner.values()].some((o) => o.id === id)) mom(id, null, false);
-      document.querySelectorAll('.hold.down, .tpad.down').forEach((b) => { if (![...pointerOwner.values()].some((o) => o.el === b)) b.classList.remove('down'); });
+      document.querySelectorAll('.down').forEach((b) => { if (![...pointerOwner.values()].some((o) => o.el === b)) b.classList.remove('down'); });
     }
   }, true);
   window.addEventListener('pointercancel', (e) => releasePointer(e.pointerId), true);
@@ -932,6 +1060,7 @@
     rgbBurst:      { label: 'RGB-Glitch-Burst (halten)',  type: 'momentary' },
     preset:        { label: 'Preset starten',             type: 'trigger', arg: 'preset' },
     ...(IS_WEB ? {} : {
+      clip:          { label: 'Clip / Meme abspielen',      type: 'clip', arg: 'clip' },
       shot:          { label: 'Decken-Flash abfeuern',      type: 'trigger', arg: 'shot' },
       ceilingPreset: { label: 'Decken-Preset starten',      type: 'trigger', arg: 'ceilingPreset' },
     }),
@@ -949,6 +1078,7 @@
     logoAuto:      { label: 'Auto-Logo an/aus',           type: 'trigger' },
     brightness:    { label: 'Regler: Master-Helligkeit',  type: 'value', path: 'master.brightness', min: 0, max: 1 },
     bgBrightness:  { label: 'Regler: Hintergrund-Helligkeit', type: 'value', path: 'master.bgBrightness', min: 0, max: 1 },
+    filter:        { label: 'Regler: Effekt-Filter (DJ)', type: 'value', path: 'master.filter', min: 0, max: 1 },
     logoBrightness: { label: 'Regler: Logo-Helligkeit',   type: 'value', path: 'master.logoBrightness', min: 0, max: 1 },
     ...(IS_WEB ? {} : {
       beamWidth:   { label: 'Regler: Decken-Balken-Stärke', type: 'value', path: 'ceiling.beamWidth', min: 0.25, max: 3 },
@@ -968,6 +1098,7 @@
       case 'logo': return S.logo.items.map((l, i) => [i, `${i + 1}. ${l.name}`]);
       case 'logoNone': return [[-1, 'Kein Logo'], ...S.logo.items.map((l, i) => [i, `${i + 1}. ${l.name}`])];
       case 'preset': return PRESETS.map((p, i) => [i, `${i + 1}. ${p.name}`]);
+      case 'clip': return S.clips.items.length ? S.clips.items.map((c) => [c.id, c.name]) : [['', '– noch kein Clip geladen –']];
       case 'shot': return S.ceiling.shots.map((s, i) => [i, `${i + 1}. ${s.name}`]);
       case 'ceilingPreset': return CEILING.PRESETS.map((p) => [p.id, p.name]);
       case 'palette': return PALETTES.map((p) => [p.id, p.name]);
@@ -1017,7 +1148,7 @@
       if (opts.length) argSel.value = String(m.arg);
       argSel.onchange = () => {
         const raw = argSel.value;
-        updateMap(m.id, { arg: ['palette', 'genre', 'group', 'ceilingPreset'].includes(def.arg) ? raw : Number(raw) });
+        updateMap(m.id, { arg: ['palette', 'genre', 'group', 'ceilingPreset', 'clip'].includes(def.arg) ? raw : Number(raw) });
       };
       const trig = document.createElement('div');
       trig.className = 'trig' + (m.trigger ? '' : ' none');
@@ -1047,6 +1178,11 @@
   $('midiQuick').onclick = () => {
     const add = Array.from({ length: 8 }, (_, i) => ({ id: newId() + i, action: 'preset', arg: i, trigger: null }));
     set('midi.mappings', [...S.midi.mappings, ...add]);
+  };
+  $('midiClips').onclick = () => {
+    const has = new Set(S.midi.mappings.filter((m) => m.action === 'clip').map((m) => m.arg));
+    const add = S.clips.items.filter((c) => !has.has(c.id)).map((c, i) => ({ id: newId() + i, action: 'clip', arg: c.id, trigger: null }));
+    if (add.length) set('midi.mappings', [...S.midi.mappings, ...add]);
   };
   $('midiShots').onclick = () => {
     const add = S.ceiling.shots.map((_, i) => ({ id: newId() + i, action: 'shot', arg: i, trigger: null }));
@@ -1118,6 +1254,13 @@
     }
     const was = midiState.get(m.id) || false;
     midiState.set(m.id, on);
+    if (def.type === 'clip') {                  // Verhalten folgt dem Modus des Clips
+      const c = S.clips.items.find((x) => x.id === m.arg);
+      if (!c || (on === was && kind === 'cc')) return;
+      if (c.mode === 'hold') mom('midi-' + m.id, 'clip', on, c.id);
+      else if (on) fireClip(c);
+      return;
+    }
     if (def.type === 'momentary') {
       if (on === was && kind === 'cc') return;
       mom('midi-' + m.id, m.action, on, m.arg);
@@ -1302,6 +1445,7 @@
     if (st.kind === 'devices') { devices = st.list; renderDevices(); return; }
     if (st.kind !== 'status') return;
     syncLatches(st.moms);
+    syncClips(st);
     pushGraph(st);
     $('mBass').style.width = (st.bass * 100).toFixed(1) + '%';
     $('mMid').style.width = (st.mid * 100).toFixed(1) + '%';
@@ -1460,7 +1604,7 @@
 
   // ------------------------------------------------------------ Touch-Quick-Pad-Sidebar
   const PAD_BLOCKS = [
-    ['flashes', 'Live-Flashes (halten)'], ...(IS_WEB ? [] : [['shots', 'Decken-Flashes']]), ['latch', 'Dauer-An (einrasten)'], ['colors', 'Farb-Shortcuts'],
+    ['flashes', 'Live-Flashes (halten)'], ...(IS_WEB ? [] : [['clips', 'Clips & Memes'], ['shots', 'Decken-Flashes']]), ['latch', 'Dauer-An (einrasten)'], ['colors', 'Farb-Shortcuts'],
     ['scenes', 'Szenen'], ['presets', 'Preset-Favoriten'],
   ];
   const PAD_FLASHES = [
@@ -1500,18 +1644,18 @@
   }
   // Einrasten: Tap = an, nochmal Tap = aus (bleibt über den Herzschlag aktiv, Blackout löst alles)
   const latchSent = new Map();     // id → Zeitpunkt der letzten Änderung (Kulanz bis der Output-Status ankommt)
-  function toggleLatch(type, el) {
-    const id = 'latch-' + type;
+  function toggleLatch(key, type = key, arg) {
+    const id = 'latch-' + key;
     const on = !heldUi.has(id);
-    mom(id, type, on);
+    mom(id, type, on, arg);
     latchSent.set(id, Date.now());
-    el.classList.toggle('latched', on);
+    document.querySelectorAll(`[data-latch="${key}"]`).forEach((el) => el.classList.toggle('latched', on));
   }
   // Pads zeigen den ECHTEN Zustand im Output (Status kommt ~15× pro Sekunde)
   function syncLatches(outMoms) {
     const live = new Set(outMoms || []);
     const now = Date.now();
-    document.querySelectorAll('#pad [data-latch]').forEach((el) => {
+    document.querySelectorAll('[data-latch]').forEach((el) => {
       const id = 'latch-' + el.dataset.latch;
       if (now - (latchSent.get(id) || 0) < 400) return;     // gerade getippt – Antwort abwarten
       const on = live.has(id);
@@ -1519,6 +1663,15 @@
       if (on && !heldUi.has(id)) bridge.cmd('mom', { id, on: false });          // verwaist → abschalten
       el.classList.toggle('latched', on && heldUi.has(id));
     });
+  }
+
+  let clipErr = '';
+  function syncClips(st) {
+    const on = st.clips || [];
+    document.querySelectorAll('[data-clip]').forEach((el) => el.classList.toggle('playing', on.includes(el.dataset.clip)));
+    if (st.clipError === clipErr) return;
+    clipErr = st.clipError || '';
+    renderClips();
   }
 
   function renderPad() {
@@ -1587,6 +1740,16 @@
         g.append(el);
       }
     }
+    // Clips & Memes (nur LED-Wand)
+    g = !isCeil() && !IS_WEB && S.clips.items.length ? block('clips', 'Clips & Memes') : null;
+    if (g) {
+      for (const c of S.clips.items) {
+        const el = padEl(`<div class="thumbp"></div>${esc(c.name)}<small>${modeName(c)}</small>`, c.mode === 'hold' ? 'mom' : '');
+        clipThumb(c, el.querySelector('.thumbp'));
+        bindClip(el, c);
+        g.append(el);
+      }
+    }
     // Decken-Flashes (nur LED-Decke)
     g = isCeil() ? block('shots', 'Decken-Flashes · jeder Tap ein neuer') : null;
     if (g) {
@@ -1603,7 +1766,7 @@
         const el = padEl(`🔒 ${f.label}<small>${f.sub}</small>`, f.cls || '');
         el.dataset.latch = f.type;
         el.classList.toggle('latched', heldUi.has('latch-' + f.type));
-        bindTap(el, () => toggleLatch(f.type, el));
+        bindTap(el, () => toggleLatch(f.type));
         g.append(el);
       }
     }
@@ -1760,6 +1923,7 @@
   renderColorSets();
   renderPresetCfg();
   renderVideos();
+  renderClips();
   renderPad();
   renderDevices();
   renderShots();

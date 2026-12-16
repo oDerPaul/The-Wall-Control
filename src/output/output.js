@@ -31,6 +31,7 @@
   let lastSwitchAt = performance.now();   // Zeitpunkt des letzten Preset-Wechsels (manuell oder automatisch)
   let lastCountedBeat = 0;
   let autoState = { holdLeft: 0, paused: false };
+  let filt = 1;                           // Effekt-Filter, geglättet (MIDI-Fader haben nur 128 Stufen)
   let calmLayer = null, calmMix = 0;      // Decke: Ebene für ruhige Passagen
 
   // ------------------------------------------------------------ Helpers
@@ -42,6 +43,8 @@
   }
   // LED-Wand oder LED-Decke: eigene Preset-Liste, eigene Maße (Decke: 1 Pixel = 1 LED)
   const Ceil = window.Ceiling;      // fehlt auf Android
+  const Clips = window.Clips;       // fehlt auf Android
+  const clearFlashes = () => { moms.clear(); if (Ceil) Ceil.clear(); if (Clips) Clips.clear(); };
   let ceil = null;                  // Maße der Decke oder null = LED-Wand
   const readSurface = () => { ceil = Ceil && S.surface === 'ceiling' ? CEILING.size(S.ceiling) : null; };
   readSurface();
@@ -93,6 +96,7 @@
   function applySurface() {
     readSurface();
     if (Ceil) Ceil.clear();
+    if (Clips) Clips.clear();
     prev = null; trans = null; calmLayer = null;
     resize();
     cur = makeLayer(presetIdx());
@@ -240,8 +244,9 @@
     else if (p === 'visual.preset') { if (!ceil) selectPreset(v); }
     else if (p === 'ceiling.preset') { if (ceil) selectPreset(presetIdx()); }
     else if (p === 'surface' || /^ceiling\.(strips|px|orient)$/.test(p)) applySurface();
-    else if (p === 'master.blackout' && v) { moms.clear(); if (Ceil) Ceil.clear(); }   // Blackout = Not-Aus für alle Flashes
+    else if (p === 'master.blackout' && v) clearFlashes();   // Blackout = Not-Aus für alle Flashes
     else if (p.startsWith('videos')) VideoBank.sync();
+    else if (p.startsWith('clips')) { if (Clips) Clips.sync(S.clips.items); }
     else if (p === 'auto.enabled' || p === 'auto.mode') { autoT = 0; autoBeats = 0; }
     else if (p.startsWith('logo.auto') || p === 'logo.selected') { logoAutoT = 0; logoAutoBeats = 0; }
     // Logo aus der Rotation genommen, während es läuft → bei aktivem Auto-Wechsel sofort weiter
@@ -275,7 +280,9 @@
     } else if (name === 'shot') {
       // Decken-Flash: jeder Aufruf ist eine eigene Instanz, laufende werden nie ersetzt
       if (ceil && !S.master.blackout) Ceil.spawn(S.ceiling.shots[arg | 0], R.pal);
-    } else if (name === 'momReset') { moms.clear(); if (Ceil) Ceil.clear(); }
+    } else if (name === 'clip') {
+      if (Clips && !ceil && !S.master.blackout) Clips.fire(arg);      // One-Shot
+    } else if (name === 'momReset') clearFlashes();
   });
 
   navigator.mediaDevices.addEventListener('devicechange', sendDevices);
@@ -318,10 +325,14 @@
   // ------------------------------------------------------------ Start
   resize();
   cur = makeLayer(presetIdx());
+  if (Clips) Clips.sync(S.clips.items);
   await audio.start(S.audio.deviceId);
   sendDevices();
 
-  let last = performance.now();
+  // Das alte FPS-Limit zählte Restzeiten doppelt: alles lief rund 1,5× schneller als echt. Visuals und Hüllkurven sind
+  // darauf abgestimmt und behalten dieses Tempo, jetzt aber unabhängig von FPS-Limit und Monitor.
+  const PACE = 1.5;
+  let last = performance.now(), lastFrame = last;
 
   // Effektive Regler eines Presets: globale Werte, überschrieben durch eigene Preset-Werte
   const CFG_KEYS = ['density', 'thickness', 'speed', 'trails', 'glow', 'p1'];
@@ -336,6 +347,11 @@
   function renderLayer(L, base, calm) {
     const c = L.ctx;
     const P = presetVals(L.def);
+    R.fieldDensity = P.density;      // ungefiltert – für Presets, die ihr Spielfeld bei neuer Dichte leeren würden
+    if (filt < 0.999) {
+      P.density *= Math.ceil(filt * 8) / 8;      // in Stufen: manche Presets bauen sich bei neuer Dichte frisch auf
+      P.thickness *= 0.3 + 0.7 * filt;
+    }
     const Smin = Math.min(W, H);
     R.density = P.density;
     R.p1 = P.p1;
@@ -372,7 +388,9 @@
     } else {
       last = now;
     }
-    const dt = Math.min(0.1, Math.max(0.001, elapsed / 1000));
+    const real = Math.min(0.1, Math.max(0.001, (now - lastFrame) / 1000));   // echte Sekunden: Clips, Balken, Auto-Switch, Übergänge
+    const dt = real * PACE;                                                  // gewohntes Tempo der Visuals
+    lastFrame = now;
     const t = now / 1000;
 
     fpsFrames++;
@@ -382,6 +400,9 @@
     audio.bpmRange = genre().bpm;
     const a = audio.update(dt, now, S.audio);
     updateColors(t, a);
+    const fTarget = Math.max(0, Math.min(1, S.master.filter ?? 1));
+    filt += (fTarget - filt) * (1 - Math.exp(-real / 0.03));
+    if (Math.abs(fTarget - filt) < 0.002) filt = fTarget;
     const calm = a.calm;
 
     // ---- Auto-Switch mit harter Mindest-Haltezeit, Übergangs-Sperre, Beat-Entprellung, Break-Pause
@@ -401,7 +422,7 @@
 
     let autoProgress = 0;
     if (S.auto.enabled && !trans && !breakPause) {
-      autoT += dt;
+      autoT += real;
       // nur echte, entprellte Kicks zählen (≥ 280 ms Abstand, Mindestpegel)
       if (a.beat && a.bass > 0.25 && now - lastCountedBeat >= 280) { autoBeats++; lastCountedBeat = now; }
       if (S.auto.mode === 'beats') {
@@ -419,7 +440,7 @@
     let logoProgress = 0;
     const LA = S.logo.auto;
     if (!ceil && LA && LA.enabled && S.logo.items.length) {
-      logoAutoT += dt;
+      logoAutoT += real;
       if (a.beat) logoAutoBeats++;
       if (LA.mode === 'beats') {
         logoProgress = logoAutoBeats / Math.max(1, LA.beats);
@@ -433,7 +454,7 @@
     // Übergänge
     let fade = 1, crossP = 1;
     if (trans) {
-      trans.t += dt;
+      trans.t += real;
       if (trans.mode === 'cross') {
         crossP = Math.min(1, trans.t / trans.T);
         if (crossP >= 1) { trans = null; prev = null; }
@@ -454,8 +475,10 @@
     // Momentary-Zustände
     // strobeMode: 'setting' (Einstellung fx.strobeColor) | 'white' | 'color'
     let momStrobe = false, strobeMode = 'setting', momBlack = false, momLogo = null, momBeatFlash = false, momRgb = false;
+    const heldClips = new Set();
     for (const m of moms.values()) {
-      if (m.type === 'strobe') { momStrobe = true; }
+      if (m.type === 'clip') heldClips.add(m.arg);
+      else if (m.type === 'strobe') { momStrobe = true; }
       else if (m.type === 'strobeWhite') { momStrobe = true; strobeMode = 'white'; }
       else if (m.type === 'strobeColor') { momStrobe = true; strobeMode = 'color'; }
       else if (m.type === 'blackoutFlash') momBlack = true;
@@ -473,7 +496,8 @@
 
     logo.update(S.logo, a, t, dt, now, S.audio.snareWeight);
 
-    if (ceil) Ceil.update(dt, S.ceiling.beamWidth, S.ceiling.beamSpeed);   // läuft auch während eines Blackout-Flashs weiter
+    if (Clips) { Clips.hold(ceil ? new Set() : heldClips); Clips.update(real); }
+    if (ceil) Ceil.update(real, S.ceiling.beamWidth, S.ceiling.beamSpeed);   // läuft auch während eines Blackout-Flashs weiter
 
     // Blackout-Hüllkurve
     const bTarget = S.master.blackout ? 1 : 0;
@@ -493,7 +517,8 @@
     const breath = 0.5 + 0.5 * Math.sin(t * 1.3);
     const aView = calm > 0.01
       ? { ...a, bass: Math.max(a.bass, calm * 0.22 * breath), level: Math.max(a.level, calm * 0.15 * breath) }
-      : a;
+      : { ...a };
+    if (filt < 0.999) for (const k of ['bass', 'mid', 'high', 'level', 'beatEnv', 'snareEnv']) aView[k] *= 0.35 + 0.65 * filt;
     const Smin = Math.min(W, H);
     Object.assign(R, {
       W, H, S: Smin, cx: W / 2, cy: H / 2, t, dt, a: aView,
@@ -522,7 +547,7 @@
     ctx.fillRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = false;
     const bgB = Math.max(0, Math.min(1, S.master.bgBrightness ?? 1));
-    const fullA = bgB * fade * (1 - calm * S.audio.breakDim * 0.5 * (1 - 0.3 * breath));
+    const fullA = bgB * (0.15 + 0.85 * Math.pow(filt, 1.3)) * fade * (1 - calm * S.audio.breakDim * 0.5 * (1 - 0.3 * breath));
     const sceneA = showCalm ? fullA * (1 - calmMix) : fullA;
     if (prev) {
       ctx.globalAlpha = sceneA * (1 - crossP);
@@ -557,6 +582,7 @@
     if (!ceil) logo.draw(ctx, W, H, a, t, S.logo, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), S.master.logoBrightness ?? 1);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
+    if (Clips && !ceil) Clips.draw(ctx, W, H, a, colors[0]);
     if (ceil) {
       stripSpace(ctx);
       Ceil.draw(ctx, ceil.L, ceil.N, Math.max(1, S.fx.strobeRate || 12));
@@ -620,6 +646,7 @@
       beatCount: a.beatCount,
       fps, preset: trans && trans.target !== undefined ? trans.target : cur.idx, res: `${W}×${H}`,
       surface: ceil ? 'ceiling' : 'wall', shots: ceil ? Ceil.active : 0,
+      clips: Clips ? Clips.active : [], clipError: Clips ? Clips.error : '',
       audioState: audio.state, audioError: audio.error, audioLabel: audio.label,
       colors, autoProgress: Math.min(1, autoProgress), logoProgress: Math.min(1, logoProgress),
       logoError: logo.error,
