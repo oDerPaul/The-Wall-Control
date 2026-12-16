@@ -33,7 +33,8 @@ aufgelösten RGB-LED-Wänden gut aussieht.
 - [Windows (Portable EXE)](#windows-portable-exe)
 - [Linux (AppImage)](#linux-appimage)
 - [Android, Android TV & Fire TV (APK)](#android-android-tv--fire-tv-apk)
-- [Einbindung in Resolume Arena](#einbindung-in-resolume-arena-window-capture)
+- [Einbindung in Resolume Arena](#einbindung-in-resolume-arena-spout-nur-windows)
+- [LED-Decke (parallele Streifen)](#led-decke-parallele-streifen)
 - [Bedienung & Tastenkürzel](#bedienung--tastenkürzel)
 - [Tipps für den Club-Einsatz](#tipps-für-den-club-einsatz)
 - [Häufige Fragen & Fehlerbehebung](#häufige-fragen--fehlerbehebung)
@@ -99,6 +100,7 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 | Mikrofon / Audio-Interface | ✅ | ✅ | ✅ (auch USB-Audio) |
 | Test-Beat / Tap-Tempo | ✅ | ✅ | ✅ (automatisch ohne Mikrofon) |
 | MIDI-Controller | ✅ | ✅ | –* |
+| LED-Decken-Modus mit 18 Presets und Flashes | ✅ | ✅ | – |
 | Direkte Spout-Ausgabe für Resolume | ✅ | – (Resolume gibt es nicht für Linux) | – |
 | Video-Clips | ✅ | ✅ | – |
 | Fernbedienung (D-Pad) | – | – | ✅ |
@@ -196,6 +198,25 @@ Das Bild geht direkt über die Grafikkarte an Resolume, ohne OBS oder ein andere
 4. Tipp: Die **interne Render-Auflösung** grob auf die Pixelzahl der LED-Wand setzen. Mit „Pixel-Look“ siehst du dann exakt das Wandraster,
    und Resolume behält mehr GPU-Leistung.
 
+## LED-Decke (parallele Streifen)
+
+Für Decken aus parallelen LED-Streifen, z. B. 24 Streifen à 10 m mit 640 LEDs. Verfügbar unter Windows und Linux.
+
+1. Im Control-Fenster unter *LED-Wand / LED-Decke* auf **„LED-Decke (Streifen)“** umschalten.
+2. Anzahl der Streifen, LEDs je Streifen und Ausrichtung einstellen. Laufen die Effekte verkehrt herum, *vorne ↔ hinten* anhaken.
+3. Das Signal ist bei 24 × 640 LEDs genau **640×384** groß: je LED 1 px in Längsrichtung, jeder Streifen 16 px breit.
+   In Resolume die Streifen auf die Mitte dieser 16 px legen. Spout übernimmt die Auflösung automatisch.
+
+**Presets:** Meteor-Lauflicht, Decken-Equalizer, Quer-Scanner, Decken-Radar, Strip-Gewitter, Riesen-Dreiecke, Punkt-Tunnel,
+Laser-Gitter, Rauten & Ringe, Pfeil-Flug, Reißverschluss, DNA-Helix, Autoscooter-Chaser, Color-Pop, RGB-Plasma,
+Decken-Tetris, Schneefall, Ambient-Flow. Autoscooter-Chaser, Color-Pop und RGB-Plasma laufen ab Werk in knalligem Multicolor;
+ist eine Einzelfarbe wie *Nur Rot* oder eine eigene Farbe gewählt, gilt immer diese.
+
+**Decken-Flashes:** 8 frei einstellbare Slots als Touch-Pads und über MIDI (*+ 8 Decken-Flashes*, dann je Zeile *Learn*).
+Fünfmal schnell drücken heißt fünf Balken, die alle bis zum Ende laufen. Blackout bricht sie ab.
+
+Logos und Video-Clips gibt es nur im Wand-Modus.
+
 ## Bedienung & Tastenkürzel
 
 | Taste | Aktion |
@@ -286,7 +307,7 @@ Die Versionsnummer wird beim Release aus dem Tag übernommen. Die APK wird mit d
 ```
 main.js              Electron-Main-Prozess: Fenster, Einstellungen, Datenordner, IPC
 preload.js           sichere Bridge zwischen den Fenstern (window.bridge)
-src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js), Logo-Layer
+src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js, ceiling*.js), Logo-Layer
 src/control/         Control-Oberfläche: UI, MIDI, Quick-Pads, Verlaufsgraph
 src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.js), Text-Logos,
                      bridge-web.js (Control-Oberfläche in der Android-App / Web-Remote)

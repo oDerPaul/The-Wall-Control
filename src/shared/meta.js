@@ -1,6 +1,74 @@
 // Gemeinsame Definitionen für Main-Prozess, Output- und Control-Fenster.
 (function (root) {
+  // ------------------------------------------------------------ LED-Decke (parallele Streifen)
+  const num = (v, lo, hi, d) => (v !== null && v !== '' && Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
+  const DIR2 = ['vorne → hinten', 'hinten → vorne'];
+  const CEILING = {
+    // Auswahl per id (nicht per Position) – die Liste darf später umsortiert werden. p1opts = Auswahl statt Regler
+    PRESETS: [
+      // Klassiker & Beat-Action
+      { id: 'comet',     name: 'Meteor-Lauflicht',   p1: 'Richtung',        p1opts: [...DIR2, 'Mitte → außen', 'wechselnd'] },
+      { id: 'eq',        name: 'Decken-Equalizer',   p1: 'Frequenzen',      p1opts: ['Bass → Höhen', 'Bass in der Mitte'] },
+      { id: 'waves',     name: 'Quer-Scanner',       p1: 'Bewegung',        p1opts: ['Pendeln', 'Durchlaufend', 'Mitte → außen', 'Sinus-Welle'] },
+      { id: 'radar',     name: 'Decken-Radar',       p1: 'Strahlen',        p1opts: ['1 Strahl', '2 Strahlen', '3 Strahlen', '4 Strahlen'] },
+      { id: 'storm',     name: 'Strip-Gewitter',     p1: 'Verteilung',      p1opts: ['zufällig', 'symmetrisch', 'Hälften im Wechsel'] },
+      // Große Geometrie & Raum
+      { id: 'triangles', name: 'Riesen-Dreiecke',    p1: 'Form',            p1opts: ['Dreieck', 'Viereck', 'Fünfeck', 'Sechseck'] },
+      { id: 'tunnel',    name: 'Punkt-Tunnel',       p1: 'Richtung',        p1opts: [...DIR2, 'gegenläufig'] },
+      { id: 'grid',      name: 'Laser-Gitter',       p1: 'Streifen-Raster', p1opts: ['jeder 2.', 'jeder 3.', 'jeder 4.', 'jeder 5.', 'jeder 6.'] },
+      { id: 'diamonds',  name: 'Rauten & Ringe',     p1: 'Form',            p1opts: ['Rauten', 'Ringe', 'im Wechsel'] },
+      { id: 'chevron',   name: 'Pfeil-Flug',         p1: 'Richtung',        p1opts: [...DIR2, 'abwechselnd'] },
+      { id: 'zipper',    name: 'Reißverschluss',     p1: 'Bahnen je Zahn',  p1opts: ['1', '2', '3', '4'] },
+      { id: 'helix',     name: 'DNA-Helix',          p1: 'Windungen',       p1opts: ['1', '1,5', '2', '2,5'] },
+      // Autoscooter / RGB (bei Einzel- und eigenen Farben gelten immer diese)
+      { id: 'chaser',    name: 'Autoscooter-Chaser', p1: 'Farben',          p1opts: ['Regenbogen', 'Rot · Grün · Blau', 'Palette'] },
+      { id: 'colorpop',  name: 'Color-Pop',          p1: 'Farben',          p1opts: ['Knallbunt', 'Palette'] },
+      { id: 'plasma',    name: 'RGB-Plasma',         p1: 'Farben',          p1opts: ['Regenbogen', 'Palette'] },
+      // Ruhig & Retro
+      { id: 'tetris',    name: 'Decken-Tetris',      p1: 'Farben',          p1opts: ['Palette', 'Knallbunt'] },
+      { id: 'snow',      name: 'Schneefall',         p1: 'Richtung',        p1opts: [...DIR2, 'kreuz und quer'] },
+      { id: 'flow',      name: 'Ambient-Flow' },
+    ],
+    CALM: ['flow', 'snow', 'tetris'],     // für ruhige Passagen wählbar
+    SHOT_TYPES: [['beam', 'Balken-Schuss'], ['lightning', 'Gewitter'], ['strips', 'Einzelstreifen-Blitze'], ['strobe', 'Multi-Color-Burst']],
+    SHOT_DIRS: [['fwd', 'vorne → hinten'], ['rev', 'hinten → vorne'], ['out', 'Mitte → außen']],
+    SHOTS: [   // Werkseinstellung der 8 Flash-Slots
+      { name: 'Beam vor',      type: 'beam',      dir: 'fwd', width: 0.25, speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
+      { name: 'Beam zurück',   type: 'beam',      dir: 'rev', width: 0.25, speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
+      { name: 'Beam Mitte',    type: 'beam',      dir: 'out', width: 0.2,  speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
+      { name: 'Beam weiß',     type: 'beam',      dir: 'fwd', width: 0.12, speed: 0.75, color: 'white',   amount: 0.5, dur: 1 },
+      { name: 'Gewitter',      type: 'lightning', dir: 'fwd', width: 0.25, speed: 0.5,  color: 'white',   amount: 0.5, dur: 1.2 },
+      { name: 'Gewitter bunt', type: 'lightning', dir: 'fwd', width: 0.25, speed: 0.5,  color: 'multi',   amount: 0.5, dur: 1.2 },
+      { name: 'Streifen bunt', type: 'strips',    dir: 'fwd', width: 0.25, speed: 0.5,  color: 'multi',   amount: 0.3, dur: 0.8 },
+      { name: 'Color-Burst',   type: 'strobe',    dir: 'fwd', width: 0.25, speed: 0.5,  color: 'multi',   amount: 0.8, dur: 0.8 },
+    ],
+    // Regler 0…1 → Sekunden, die ein Balken über die ganze Decke braucht (3 s … 0,15 s)
+    beamTime: (speed) => 3 * Math.pow(0.05, num(speed, 0, 1, 0.5)),
+    cleanShot(s, i) {
+      const d = CEILING.SHOTS[i];
+      if (!s || typeof s !== 'object') return { ...d };
+      const has = (list, v) => list.some(([k]) => k === v);
+      return {
+        name: String(s.name || d.name).slice(0, 24),
+        type: has(CEILING.SHOT_TYPES, s.type) ? s.type : d.type,
+        dir: has(CEILING.SHOT_DIRS, s.dir) ? s.dir : d.dir,
+        width: num(s.width, 0, 1, d.width),
+        speed: num(s.speed, 0, 1, d.speed),
+        amount: num(s.amount, 0, 1, d.amount),
+        dur: num(s.dur, 0.2, 5, d.dur),
+        color: ['current', 'white', 'multi'].includes(s.color) || /^#[0-9a-f]{6}$/i.test(s.color || '') ? s.color : d.color,
+      };
+    },
+    // Maße: L = LEDs je Streifen, N = Streifen, w × h = Ausgabesignal (jeder Streifen 16 px breit, leicht zu mappen)
+    size(c) {
+      const L = Math.round(num(c && c.px, 16, 2048, 640)), N = Math.round(num(c && c.strips, 1, 64, 24));
+      const vert = !!c && c.orient === 'v';
+      return { L, N, vert, w: vert ? N * 16 : L, h: vert ? L : N * 16 };
+    },
+  };
+
   const META = {
+    CEILING,
     PRESETS: [
       { id: 'eq',         name: 'Balken-Equalizer' },
       { id: 'scanner',    name: 'Laser-Scanner' },

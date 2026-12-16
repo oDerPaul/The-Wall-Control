@@ -5,6 +5,17 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht] – 2.0
 
+### Neu – LED-Decke (Windows & Linux)
+- **Decken-Modus** für parallele LED-Streifen (Standard 24 × 640 LEDs, einstellbar), waagerecht oder senkrecht im Signal,
+  vorne/hinten vertauschbar. Über Spout kommt automatisch die passende Auflösung.
+- **18 eigene Decken-Presets**, jeweils mit Auswahl für Richtung, Form oder Farben, eigenem Auto-Switch und eigenen Reglern.
+- **8 Decken-Flashes** (Balken-Schuss, Gewitter, Einzelstreifen, Color-Burst) auf Pads und MIDI:
+  jeder Druck startet eine eigene Instanz, die immer bis zum Ende läuft.
+- In ruhigen Passagen blendet die Decke auf Wunsch auf Ambient-Flow, Schneefall oder Tetris über.
+
+### Neu – MIDI
+- Neue Fader-Ziele: Hintergrund- und Logo-Helligkeit, Stärke und Tempo der Decken-Balken.
+
 ### Neu – Windows
 - **Native Spout-Ausgabe** für Resolume Arena (*Quellen → SPOUT SERVERS*): mit 60 FPS direkt über die GPU, ohne Window Capture oder OBS.
   Sender-Name und Auflösung sind im laufenden Betrieb änderbar, das Control-Fenster zeigt Status und Live-Vorschau.

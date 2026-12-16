@@ -35,6 +35,20 @@ const DEFAULTS = {
     transitionHold: 0.3,      // Schwarz-Pause bei fadeblack (Sekunden)
     presetCfg: {},            // eigene Werte je Preset: { [presetId]: { density, thickness, speed, trails, glow, p1 } }
   },
+  surface: 'wall',            // 'wall' = LED-Wand | 'ceiling' = LED-Decke aus parallelen Streifen (nur Desktop)
+  ceiling: {
+    strips: 24,               // Anzahl Streifen
+    px: 640,                  // LEDs je Streifen
+    orient: 'h',              // Streifen im Signal: 'h' waagerecht | 'v' senkrecht
+    flip: false,              // vorne/hinten tauschen
+    preset: 'comet',
+    auto: { flow: false, snow: false, tetris: false },   // Auto-Switch je Preset-ID (fehlt = an)
+    presetCfg: {},            // eigene Werte je Preset wie visual.presetCfg
+    breakPreset: 'flow',      // in ruhigen Passagen darauf überblenden ('' = aus)
+    beamWidth: 1,             // Faktor auf die Stärke aller Balken-Schüsse (Fader)
+    beamSpeed: 1,             // Faktor auf das Tempo aller Balken-Schüsse (Fader)
+    shots: META.CEILING.SHOTS.map((s) => ({ ...s })),
+  },
   videos: {
     items: [],                // [{ path, name, url, on }]
     switchBeats: 32,          // Clip-Wechsel alle N Beats (0 = nie)

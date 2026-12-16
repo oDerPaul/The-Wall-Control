@@ -41,6 +41,47 @@
 
   <div class="workspace">
   <main>
+    <!-- ================= WAND / DECKE ================= -->
+    <section class="card electron-only" data-sec="surface">
+      <h2>LED-Wand / LED-Decke</h2>
+      <div class="row seg" id="surfaceSel">
+        <button class="grow" data-surface="wall">▦ LED-Wand</button>
+        <button class="grow" data-surface="ceiling">☰ LED-Decke (Streifen)</button>
+      </div>
+      <div class="ceiling-only stack">
+        <div class="row">
+          <label class="fld">Streifen <input type="number" id="ceStrips" min="1" max="64"></label>
+          <label class="fld">LEDs je Streifen <input type="number" id="cePx" min="16" max="2048"></label>
+        </div>
+        <div class="row">
+          <select data-path="ceiling.orient" class="grow" title="Lage der Streifen im Ausgabesignal">
+            <option value="h">Streifen waagerecht im Signal</option>
+            <option value="v">Streifen senkrecht im Signal</option>
+          </select>
+          <label class="chk"><input type="checkbox" data-path="ceiling.flip"> vorne ↔ hinten</label>
+        </div>
+        <div class="row window-mode"><button id="ceFit" class="grow">Output-Fenster auf Deckenformat setzen</button></div>
+        <div class="hint" id="ceInfo"></div>
+        <div class="ctl"><label>In ruhigen Passagen überblenden auf</label>
+          <select data-path="ceiling.breakPreset">
+            <option value="">– aus (Preset läuft weiter)</option>
+            <option value="flow">Ambient-Flow</option>
+            <option value="snow">Schneefall</option>
+            <option value="tetris">Decken-Tetris</option>
+          </select></div>
+      </div>
+    </section>
+
+    <!-- ================= DECKEN-FLASHES ================= -->
+    <section class="card electron-only ceiling-only" data-sec="shots">
+      <h2>Decken-Flashes <small>jeder Druck startet einen eigenen, der immer zu Ende läuft</small></h2>
+      <div class="ctl"><label>Balken-Stärke (alle) <output data-out="ceiling.beamWidth" data-fmt="x"></output></label>
+        <input type="range" data-path="ceiling.beamWidth" data-reset="1" min="0.25" max="3" step="0.05"></div>
+      <div class="ctl"><label>Balken-Tempo (alle) <output data-out="ceiling.beamSpeed" data-fmt="x"></output></label>
+        <input type="range" data-path="ceiling.beamSpeed" data-reset="1" min="0.25" max="3" step="0.05"></div>
+      <div id="shotList" class="shots"></div>
+    </section>
+
     <!-- ================= GENRE & AUDIO ================= -->
     <section class="card" data-sec="audio">
       <h2>Genre-Profil</h2>
@@ -197,7 +238,7 @@
     </section>
 
     <!-- ================= VIDEO-CLIPS ================= -->
-    <section class="card electron-only" data-sec="videos">
+    <section class="card electron-only wall-only" data-sec="videos">
       <h2>Video-Clips <small>für das Preset „Video-Clips“</small></h2>
       <div id="videoList" class="videos"></div>
       <div class="row">
@@ -226,6 +267,7 @@
       <div class="row">
         <button id="midiAdd" class="grow">+ Neue Zuordnung</button>
         <button id="midiQuick" title="Legt Zuordnungen für Presets 1–8 an (danach Learn klicken)">+ 8 Preset-Slots</button>
+        <button id="midiShots" class="electron-only ceiling-only" title="Legt Zuordnungen für die 8 Decken-Flashes an (danach Learn klicken)">+ 8 Decken-Flashes</button>
       </div>
       <div class="hint">„Learn“ klicken → Taste/Regler am MIDI-Gerät bewegen. <kbd>Esc</kbd> bricht ab.<br>
         Halte-Aktionen (Logo-Flash, Strobe, Blackout-Flash) sind nur aktiv, solange die Taste gedrückt ist.
@@ -273,9 +315,9 @@
         <button id="outShow">Output zeigen / neu öffnen</button>
         <button id="outCenter">Zentrieren</button>
       </div>
-      <div class="ctl"><label>Interne Render-Auflösung <output data-out="output.renderScale" data-fmt="pct"></output></label>
+      <div class="ctl wall-only"><label>Interne Render-Auflösung <output data-out="output.renderScale" data-fmt="pct"></output></label>
         <input type="range" data-path="output.renderScale" min="0.1" max="1" step="0.05"></div>
-      <div class="row">
+      <div class="row wall-only">
         <label class="chk"><input type="checkbox" data-path="output.pixelated"> Pixel-Look (scharf hochskalieren)</label>
       </div>
       <div class="row">
@@ -294,7 +336,7 @@
       </div>
     </section>
     <!-- ================= LOGO-DOCK (volle Breite, ganz unten) ================= -->
-    <section class="card dock" id="logoDock" data-sec="logos">
+    <section class="card dock wall-only" id="logoDock" data-sec="logos">
       <h2>DJ-Logos &amp; Overlays <small>Basis-Logos laufen immer · DJ-Logos per Haken zuschalten</small></h2>
       <div class="dock-cols">
         <div class="dock-col">

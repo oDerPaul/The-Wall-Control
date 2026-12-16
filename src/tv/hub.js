@@ -81,6 +81,7 @@
       .filter((it) => it && ((it.type === 'text' && it.id) || /^data:image\//.test(it.url || '')));
     if (!(s.logo.selected >= -1 && s.logo.selected < s.logo.items.length)) s.logo.selected = s.logo.items.length ? 0 : -1;
     s.videos.items = [];
+    s.surface = 'wall';   // LED-Decke gibt es nur in der Desktop-Version
     if (!isObj(s.visual.presetCfg)) s.visual.presetCfg = {};
     // Kein System-Loopback auf Android → Mikrofon / USB-Audio
     if (s.audio.deviceId === '__loopback__') s.audio.deviceId = 'default';

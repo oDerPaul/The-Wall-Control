@@ -1,7 +1,7 @@
 // Control-Fenster: bindet alle Regler an die Settings, zeigt Live-Status, MIDI & Szenen.
 
 (async function () {
-  const { PRESETS, PALETTES, GENRES, SCENE_SLOTS } = window.META;
+  const { PRESETS, PALETTES, GENRES, SCENE_SLOTS, CEILING } = window.META;
   const bridge = window.bridge;
   // Plattform: win32 / linux (Electron) · android (TV-App) · remote (Browser im WLAN)
   const PLATFORM = bridge.platform || 'win32';
@@ -12,6 +12,16 @@
   const $ = (id) => document.getElementById(id);
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // LED-Wand und LED-Decke haben getrennte Presets. Diese Helfer liefern immer die gerade aktive Liste.
+  const isCeil = () => !IS_WEB && S.surface === 'ceiling';
+  const presetDefs = () => (isCeil() ? CEILING.PRESETS : PRESETS);
+  const presetIdx = () => (isCeil() ? Math.max(0, CEILING.PRESETS.findIndex((p) => p.id === S.ceiling.preset)) : S.visual.preset);
+  const pickPreset = (i) => { if (presetDefs()[i]) { if (isCeil()) set('ceiling.preset', CEILING.PRESETS[i].id); else set('visual.preset', i); } };
+  const favList = () => (isCeil() ? CEILING.PRESETS.map((p) => S.ceiling.auto[p.id] !== false) : S.visual.favorites);
+  const setFavs = (f) => (isCeil() ? set('ceiling.auto', Object.fromEntries(CEILING.PRESETS.map((p, i) => [p.id, !!f[i]]))) : set('visual.favorites', f));
+  const cfgPath = () => (isCeil() ? 'ceiling.presetCfg' : 'visual.presetCfg');
+  const cfgAll = () => (isCeil() ? S.ceiling.presetCfg : S.visual.presetCfg) || {};
 
   const getPath = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
   const setPath = (o, p, v) => {
@@ -73,6 +83,12 @@
       el.textContent = (FMT[el.dataset.fmt] || String)(getPath(S, p));
     });
     if (path.startsWith('visual.') || path === 'visual') { renderPresets(); updateVisibility(); renderPresetCfg(); }
+    if (path === 'surface') renderSurface();
+    if (path === 'ceiling.preset' || path === 'ceiling.auto' || path === 'ceiling.presetCfg') { renderPresets(); renderPresetCfg(); }
+    if (path === 'ceiling.auto') renderPad();
+    if (path === 'ceiling.preset') updatePadActive();
+    if (path === 'ceiling.shots') { renderShots(); renderPad(); renderMidiMaps(); }
+    if (/^ceiling\.(strips|px|orient)$/.test(path)) renderCeilingInfo();
     if (path.startsWith('videos')) renderVideos();
     if (path === 'logo.lumaKey') renderLogoDetail();
     if (path === 'palette' || path.startsWith('customColors') || path.startsWith('paletteAuto')) { renderPalettes(); renderCustomColors(); }
@@ -133,7 +149,7 @@
   }
   $('genreFav').onclick = () => {
     const g = genreObj();
-    set('visual.favorites', PRESETS.map((p) => (g.favorites ? g.favorites.includes(p.id) : true)));
+    if (!isCeil()) set('visual.favorites', PRESETS.map((p) => (g.favorites ? g.favorites.includes(p.id) : true)));
     set('visual.speed', g.fav.speed);
     set('visual.trails', g.fav.trails);
     set('audio.beatThreshold', g.fav.beatThreshold);
@@ -144,24 +160,25 @@
     renderFavCount();
     const box = $('presetList');
     box.innerHTML = '';
-    PRESETS.forEach((p, i) => {
+    const favs = favList(), active = presetIdx();
+    presetDefs().forEach((p, i) => {
       const row = document.createElement('div');
       row.className = 'preset';
       const fav = document.createElement('button');
-      fav.className = 'fav' + (S.visual.favorites[i] ? ' on' : '');
-      fav.textContent = S.visual.favorites[i] ? '★' : '☆';
+      fav.className = 'fav' + (favs[i] ? ' on' : '');
+      fav.textContent = favs[i] ? '★' : '☆';
       fav.title = 'Favorit für Auto-Switch';
       fav.onclick = () => {
-        const f = [...S.visual.favorites];
+        const f = [...favList()];
         f[i] = !f[i];
-        set('visual.favorites', f);
+        setFavs(f);
       };
       const sel = document.createElement('button');
-      sel.className = 'sel' + (S.visual.preset === i ? ' active' : '');
-      const own = S.visual.presetCfg && S.visual.presetCfg[p.id] && Object.keys(S.visual.presetCfg[p.id]).length;
+      sel.className = 'sel' + (active === i ? ' active' : '');
+      const own = cfgAll()[p.id] && Object.keys(cfgAll()[p.id]).length;
       sel.innerHTML = `<b>${i + 1}</b>${esc(p.name)}${own ? '<i class="own" title="Eigene Preset-Einstellungen">●</i>' : ''}`;
       sel.title = p.name;
-      sel.onclick = () => set('visual.preset', i);
+      sel.onclick = () => pickPreset(i);
       row.append(fav, sel);
       box.append(row);
     });
@@ -172,11 +189,24 @@
   ];
   function renderPresetCfg() {
     const box = $('presetCfg');
-    const P = PRESETS[S.visual.preset];
+    const P = presetDefs()[presetIdx()];
     if (!P) return;
-    const own = (S.visual.presetCfg && S.visual.presetCfg[P.id]) || {};
-    const rows = P.p1 ? [...CFG, ['p1', P.p1]] : CFG;
+    const own = cfgAll()[P.id] || {};
+    const rows = P.p1 && !P.p1opts ? [...CFG, ['p1', P.p1]] : CFG;
     box.innerHTML = `<h2 class="sub">Preset-Einstellungen: ${esc(P.name)} <small>● = eigener Wert</small></h2>`;
+    if (P.p1opts) {                                        // Auswahl statt Regler, gespeichert als 0…1
+      const n = P.p1opts.length, d = document.createElement('div');
+      d.className = 'ctl';
+      d.innerHTML = `<label>${esc(P.p1)}</label><select>${P.p1opts.map((t, i) => `<option value="${i}">${esc(t)}</option>`).join('')}</select>`;
+      const sel = d.querySelector('select');
+      sel.value = String(Math.min(n - 1, Math.round((own.p1 || 0) * (n - 1))));
+      sel.onchange = () => {
+        const cfg = clone(cfgAll());
+        cfg[P.id] = { ...(cfg[P.id] || {}), p1: +sel.value / (n - 1) };
+        set(cfgPath(), cfg);
+      };
+      box.append(d);
+    }
     for (const [k, label] of rows) {
       const isOwn = Number.isFinite(own[k]);
       const val = isOwn ? own[k] : (k === 'p1' ? 0.5 : S.visual[k]);
@@ -186,17 +216,17 @@
         <input type="range" min="0" max="1" step="0.01" value="${val}" title="Doppelklick = wieder global">`;
       const inp = d.querySelector('input'), out = d.querySelector('output');
       inp.addEventListener('input', () => {
-        const cfg = clone(S.visual.presetCfg || {});
+        const cfg = clone(cfgAll());
         cfg[P.id] = { ...(cfg[P.id] || {}), [k]: parseFloat(inp.value) };
-        setQuiet('visual.presetCfg', cfg);
+        setQuiet(cfgPath(), cfg);
         out.textContent = Math.round(inp.value * 100) + ' %';
         if (!d.classList.contains('own')) { d.classList.add('own'); d.querySelector('label').firstChild.textContent = '● ' + label + ' '; }
       });
       inp.addEventListener('change', () => renderPresets());
       inp.addEventListener('dblclick', () => {
-        const cfg = clone(S.visual.presetCfg || {});
+        const cfg = clone(cfgAll());
         if (cfg[P.id]) { delete cfg[P.id][k]; if (!Object.keys(cfg[P.id]).length) delete cfg[P.id]; }
-        set('visual.presetCfg', cfg);
+        set(cfgPath(), cfg);
       });
       box.append(d);
     }
@@ -206,7 +236,7 @@
     reset.className = 'grow';
     reset.textContent = '↺ Reset auf Global';
     reset.disabled = !Object.keys(own).length;
-    reset.onclick = () => { const cfg = clone(S.visual.presetCfg || {}); delete cfg[P.id]; set('visual.presetCfg', cfg); };
+    reset.onclick = () => { const cfg = clone(cfgAll()); delete cfg[P.id]; set(cfgPath(), cfg); };
     r.append(reset);
     box.append(r);
   }
@@ -236,12 +266,100 @@
   $('videoShow').onclick = () => set('visual.preset', PRESETS.findIndex((p) => p.id === 'video'));
 
   function renderFavCount() {
-    const n = S.visual.favorites.filter((x) => x === true).length;
-    $('favCount').textContent = n ? `★ = im Auto-Switch · ${n}/${PRESETS.length} aktiv` : '★ = im Auto-Switch · keins aktiv → Auto-Switch wechselt nicht';
+    const n = favList().filter((x) => x === true).length;
+    $('favCount').textContent = n ? `★ = im Auto-Switch · ${n}/${presetDefs().length} aktiv` : '★ = im Auto-Switch · keins aktiv → Auto-Switch wechselt nicht';
     $('favCount').classList.toggle('warn', !n);
   }
-  $('favAll').onclick = () => set('visual.favorites', PRESETS.map(() => true));
-  $('favNone').onclick = () => set('visual.favorites', PRESETS.map(() => false));
+  $('favAll').onclick = () => setFavs(presetDefs().map(() => true));
+  $('favNone').onclick = () => setFavs(presetDefs().map(() => false));
+
+  // ------------------------------------------------------------ LED-Wand / LED-Decke
+  function renderSurface() {
+    document.documentElement.classList.toggle('ceiling', isCeil());
+    document.querySelectorAll('[data-surface]').forEach((b) => b.classList.toggle('active', b.dataset.surface === S.surface));
+    renderCeilingInfo();
+    renderPresets();
+    renderPresetCfg();
+    renderPad();
+    renderSpout();
+  }
+  function renderCeilingInfo() {
+    const z = CEILING.size(S.ceiling);
+    for (const [id, v] of [['ceStrips', z.N], ['cePx', z.L]]) if (document.activeElement !== $(id)) $(id).value = v;
+    $('ceInfo').textContent = `${(z.N * z.L).toLocaleString('de-DE')} LEDs · Signal ${z.w}×${z.h}: jeder Streifen ist 16 px breit und in Längsrichtung 1 px je LED.`;
+    renderSpout();
+  }
+  document.querySelectorAll('[data-surface]').forEach((b) => { b.onclick = () => { if (S.surface !== b.dataset.surface) set('surface', b.dataset.surface); }; });
+  for (const [id, key, lo, hi] of [['ceStrips', 'strips', 1, 64], ['cePx', 'px', 16, 2048]]) {
+    $(id).addEventListener('change', (e) => {
+      const v = Math.min(hi, Math.max(lo, Math.round(+e.target.value) || CEILING.size({})[key === 'px' ? 'L' : 'N']));
+      e.target.value = v;
+      set('ceiling.' + key, v);
+    });
+  }
+  $('ceFit').onclick = () => { const z = CEILING.size(S.ceiling); bridge.win('size', { w: z.w, h: z.h }); };
+
+  // ---- Decken-Flashes: 8 frei belegbare Slots
+  let shotEdit = -1;
+  // Auslösen beim Drücken (nicht erst beim Loslassen), mehrere Finger gleichzeitig möglich
+  function fireShot(i) {
+    bridge.cmd('shot', i);
+    document.querySelectorAll(`[data-shot="${i}"]`).forEach((el) => { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 90); });
+  }
+  function bindShot(el, i) {
+    el.dataset.shot = i;
+    el.addEventListener('pointerdown', (e) => { if (e.button > 0) return; e.preventDefault(); fireShot(i); });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  function renderShots() {
+    const box = $('shotList');
+    box.innerHTML = '';
+    S.ceiling.shots.forEach((s, i) => {
+      const row = document.createElement('div');
+      row.className = 'shot';
+      row.innerHTML = `<div class="top"><button class="fire"><b>${i + 1}</b>${esc(s.name)}</button><button class="gear" title="Einstellen">${shotEdit === i ? '✓' : '⚙'}</button></div>`;
+      bindShot(row.querySelector('.fire'), i);
+      row.querySelector('.gear').onclick = () => { shotEdit = shotEdit === i ? -1 : i; renderShots(); };
+      if (shotEdit === i) row.append(shotEditor(s, i));
+      box.append(row);
+    });
+  }
+  function shotEditor(s, i) {
+    const ed = document.createElement('div');
+    ed.className = 'edit';
+    const patch = (p, quiet) => {
+      const list = clone(S.ceiling.shots);
+      list[i] = { ...list[i], ...p };
+      (quiet ? setQuiet : set)('ceiling.shots', list);
+    };
+    const opts = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    const isHex = /^#/.test(s.color), beam = s.type === 'beam';
+    ed.innerHTML = `
+      <div class="row"><input type="text" data-k="name" maxlength="24" value="${esc(s.name)}"><select data-k="type" class="grow">${opts(CEILING.SHOT_TYPES, s.type)}</select></div>
+      <div class="row">${beam ? `<select data-k="dir" class="grow">${opts(CEILING.SHOT_DIRS, s.dir)}</select>` : ''}
+        <select data-k="color" class="grow">${opts([['current', 'Aktuelle Farbe'], ['white', 'Weiß'], ['multi', 'Bunt'], ['fixed', 'Feste Farbe …']], isHex ? 'fixed' : s.color)}</select>
+        ${isHex ? `<input type="color" value="${s.color}">` : ''}</div>`;
+    ed.querySelectorAll('select[data-k], input[type=text]').forEach((el) => {
+      el.addEventListener('change', () => {
+        if (el.dataset.k === 'name') patch({ name: el.value.trim() || `Flash ${i + 1}` });
+        else patch({ [el.dataset.k]: el.value === 'fixed' ? '#ff0000' : el.value });
+      });
+    });
+    const col = ed.querySelector('input[type=color]');
+    if (col) { col.addEventListener('input', () => patch({ color: col.value }, true)); col.addEventListener('change', () => patch({ color: col.value })); }
+    const ranges = beam
+      ? [['width', 'Balken-Breite', 0, 1, 0.01, FMT.pct], ['speed', 'Geschwindigkeit', 0, 1, 0.01, (v) => `${CEILING.beamTime(v).toFixed(2)} s über die Decke`]]
+      : [['amount', 'Dichte', 0, 1, 0.01, FMT.pct], ['dur', 'Dauer', 0.2, 5, 0.1, (v) => Number(v).toFixed(1) + ' s']];
+    for (const [k, label, lo, hi, step, fmt] of ranges) {
+      const d = document.createElement('div');
+      d.className = 'ctl';
+      d.innerHTML = `<label>${label} <output>${fmt(s[k])}</output></label><input type="range" min="${lo}" max="${hi}" step="${step}" value="${s[k]}">`;
+      const inp = d.querySelector('input');
+      inp.addEventListener('input', () => { patch({ [k]: +inp.value }, true); d.querySelector('output').textContent = fmt(+inp.value); });
+      ed.append(d);
+    }
+    return ed;
+  }
 
   // ------------------------------------------------------------ Paletten & eigene Farben
   function renderPalettes() {
@@ -679,8 +797,9 @@
 
   function saveScene(i) {
     const sc = {
-      name: PRESETS[S.visual.preset].name,
+      name: presetDefs()[presetIdx()].name,
       preset: S.visual.preset,
+      ...(isCeil() ? { ceilingPreset: S.ceiling.preset } : {}),
       visual: Object.fromEntries(SCENE_VISUAL.map((k) => [k, clone(S.visual[k])])),
       palette: S.palette,
       customColors: clone(S.customColors.list),
@@ -702,7 +821,9 @@
       if (k === 'activeGroup' && sc.logo.activeGroup !== 'all' && !S.logo.groups.some((g) => g.id === sc.logo.activeGroup)) continue;
       set('logo.' + k, sc.logo[k]);
     }
-    set('visual.preset', Math.min(PRESETS.length - 1, sc.preset));
+    // Eine Wand-Szene ändert an der Decke nur Farben und Regler, umgekehrt genauso
+    if (!isCeil() && !sc.ceilingPreset) set('visual.preset', Math.min(PRESETS.length - 1, sc.preset));
+    else if (isCeil() && CEILING.PRESETS.some((p) => p.id === sc.ceilingPreset)) set('ceiling.preset', sc.ceilingPreset);
     const b = document.querySelector(`.scene[data-i="${i}"] .recall`);
     if (b) { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 200); }
   }
@@ -810,6 +931,10 @@
     beatFlash:     { label: 'Beat-Flash (halten)',        type: 'momentary' },
     rgbBurst:      { label: 'RGB-Glitch-Burst (halten)',  type: 'momentary' },
     preset:        { label: 'Preset starten',             type: 'trigger', arg: 'preset' },
+    ...(IS_WEB ? {} : {
+      shot:          { label: 'Decken-Flash abfeuern',      type: 'trigger', arg: 'shot' },
+      ceilingPreset: { label: 'Decken-Preset starten',      type: 'trigger', arg: 'ceilingPreset' },
+    }),
     palette:       { label: 'Farbpalette aktivieren',     type: 'trigger', arg: 'palette' },
     scene:         { label: 'Szene abrufen',              type: 'trigger', arg: 'scene' },
     genre:         { label: 'Genre-Profil aktivieren',    type: 'trigger', arg: 'genre' },
@@ -822,7 +947,13 @@
     blackout:      { label: 'Blackout an/aus',            type: 'trigger' },
     auto:          { label: 'Auto-Switch an/aus',         type: 'trigger' },
     logoAuto:      { label: 'Auto-Logo an/aus',           type: 'trigger' },
-    brightness:    { label: 'Regler: Helligkeit',         type: 'value', path: 'master.brightness', min: 0, max: 1 },
+    brightness:    { label: 'Regler: Master-Helligkeit',  type: 'value', path: 'master.brightness', min: 0, max: 1 },
+    bgBrightness:  { label: 'Regler: Hintergrund-Helligkeit', type: 'value', path: 'master.bgBrightness', min: 0, max: 1 },
+    logoBrightness: { label: 'Regler: Logo-Helligkeit',   type: 'value', path: 'master.logoBrightness', min: 0, max: 1 },
+    ...(IS_WEB ? {} : {
+      beamWidth:   { label: 'Regler: Decken-Balken-Stärke', type: 'value', path: 'ceiling.beamWidth', min: 0.25, max: 3 },
+      beamSpeed:   { label: 'Regler: Decken-Balken-Tempo',  type: 'value', path: 'ceiling.beamSpeed', min: 0.25, max: 3 },
+    }),
     density:       { label: 'Regler: Dichte',             type: 'value', path: 'visual.density', min: 0, max: 1 },
     thickness:     { label: 'Regler: Linienstärke',       type: 'value', path: 'visual.thickness', min: 0, max: 1 },
     speed:         { label: 'Regler: Tempo',              type: 'value', path: 'visual.speed', min: 0, max: 1 },
@@ -837,6 +968,8 @@
       case 'logo': return S.logo.items.map((l, i) => [i, `${i + 1}. ${l.name}`]);
       case 'logoNone': return [[-1, 'Kein Logo'], ...S.logo.items.map((l, i) => [i, `${i + 1}. ${l.name}`])];
       case 'preset': return PRESETS.map((p, i) => [i, `${i + 1}. ${p.name}`]);
+      case 'shot': return S.ceiling.shots.map((s, i) => [i, `${i + 1}. ${s.name}`]);
+      case 'ceilingPreset': return CEILING.PRESETS.map((p) => [p.id, p.name]);
       case 'palette': return PALETTES.map((p) => [p.id, p.name]);
       case 'scene': return Array.from({ length: SCENE_SLOTS }, (_, i) => [i, `Szene ${i + 1}`]);
       case 'genre': return GENRES.map((g) => [g.id, g.name]);
@@ -884,7 +1017,7 @@
       if (opts.length) argSel.value = String(m.arg);
       argSel.onchange = () => {
         const raw = argSel.value;
-        updateMap(m.id, { arg: ['palette', 'genre', 'group'].includes(def.arg) ? raw : Number(raw) });
+        updateMap(m.id, { arg: ['palette', 'genre', 'group', 'ceilingPreset'].includes(def.arg) ? raw : Number(raw) });
       };
       const trig = document.createElement('div');
       trig.className = 'trig' + (m.trigger ? '' : ' none');
@@ -913,6 +1046,10 @@
   };
   $('midiQuick').onclick = () => {
     const add = Array.from({ length: 8 }, (_, i) => ({ id: newId() + i, action: 'preset', arg: i, trigger: null }));
+    set('midi.mappings', [...S.midi.mappings, ...add]);
+  };
+  $('midiShots').onclick = () => {
+    const add = S.ceiling.shots.map((_, i) => ({ id: newId() + i, action: 'shot', arg: i, trigger: null }));
     set('midi.mappings', [...S.midi.mappings, ...add]);
   };
 
@@ -989,6 +1126,8 @@
     if (!on || (kind === 'cc' && was)) return; // Trigger nur auf steigender Flanke
     switch (m.action) {
       case 'preset': set('visual.preset', Math.min(PRESETS.length - 1, m.arg | 0)); break;
+      case 'shot': fireShot(m.arg | 0); break;
+      case 'ceilingPreset': set('ceiling.preset', m.arg); break;
       case 'palette': set('palette', m.arg); break;
       case 'scene': recallScene(m.arg | 0); break;
       case 'genre': { const g = GENRES.find((x) => x.id === m.arg); if (g) applyGenre(g); break; }
@@ -1061,7 +1200,9 @@
   // ------------------------------------------------------------ Spout-Ausgabe (nur Windows)
   let spout = { supported: false, active: false };
   function renderSpout() {
-    const C = S.output.spout;
+    const z = isCeil() ? CEILING.size(S.ceiling) : null;
+    const C = z ? { ...S.output.spout, width: z.w, height: z.h } : S.output.spout;
+    for (const id of ['spoutW', 'spoutH', 'spoutSize']) $(id).disabled = !!z;
     document.documentElement.classList.toggle('spout-on', !!spout.active);
     for (const [id, v] of [['spoutName', C.name], ['spoutW', C.width], ['spoutH', C.height]]) {
       if (document.activeElement !== $(id)) $(id).value = v;
@@ -1136,7 +1277,7 @@
     if (e.key === ' ') { e.preventDefault(); bridge.cmd('tap'); flashTap(); }
     else if (k === 'b') set('master.blackout', !S.master.blackout);
     else if (k === 'a') set('auto.enabled', !S.auto.enabled);
-    else if (/^[1-9]$/.test(e.key)) set('visual.preset', +e.key - 1);
+    else if (/^[1-9]$/.test(e.key)) pickPreset(+e.key - 1);
     else if (!isRange && (e.key === 'ArrowRight' || k === 'n')) bridge.cmd('next');
     else if (!isRange && (e.key === 'ArrowLeft' || k === 'p')) bridge.cmd('prev');
   });
@@ -1172,7 +1313,8 @@
     $('stBpm').textContent = st.bpm || '–';
     $('stFps').textContent = st.fps;
     $('stRes').textContent = st.res;
-    $('stPreset').textContent = `${st.preset + 1} · ${PRESETS[st.preset].name}`;
+    const pd = (st.surface === 'ceiling' ? CEILING.PRESETS : PRESETS)[st.preset];
+    if (pd) $('stPreset').textContent = `${st.preset + 1} · ${pd.name}`;
     const au = $('stAudio');
     const txt = st.audioState === 'ok' ? st.audioLabel
       : st.audioState === 'error' ? 'Fehler: ' + st.audioError
@@ -1318,7 +1460,7 @@
 
   // ------------------------------------------------------------ Touch-Quick-Pad-Sidebar
   const PAD_BLOCKS = [
-    ['flashes', 'Live-Flashes (halten)'], ['latch', 'Dauer-An (einrasten)'], ['colors', 'Farb-Shortcuts'],
+    ['flashes', 'Live-Flashes (halten)'], ...(IS_WEB ? [] : [['shots', 'Decken-Flashes']]), ['latch', 'Dauer-An (einrasten)'], ['colors', 'Farb-Shortcuts'],
     ['scenes', 'Szenen'], ['presets', 'Preset-Favoriten'],
   ];
   const PAD_FLASHES = [
@@ -1445,6 +1587,15 @@
         g.append(el);
       }
     }
+    // Decken-Flashes (nur LED-Decke)
+    g = isCeil() ? block('shots', 'Decken-Flashes · jeder Tap ein neuer') : null;
+    if (g) {
+      S.ceiling.shots.forEach((s, i) => {
+        const el = padEl(`${esc(s.name)}<small>${i + 1}</small>`, 'shotpad');
+        bindShot(el, i);
+        g.append(el);
+      });
+    }
     // 2) Dauer-An (einrasten)
     g = block('latch', 'Dauer-An · Tap = an/aus');
     if (g) {
@@ -1494,11 +1645,12 @@
     // 5) Preset-Favoriten
     g = block('presets', 'Preset-Favoriten ★');
     if (g) {
-      PRESETS.forEach((p, i) => {
-        if (!S.visual.favorites[i]) return;
+      const favs = favList();
+      presetDefs().forEach((p, i) => {
+        if (!favs[i]) return;
         const el = padEl(`${esc(p.name)}<small>${i + 1}</small>`);
         el.dataset.preset = i;
-        bindTap(el, () => set('visual.preset', i));
+        bindTap(el, () => pickPreset(i));
         g.append(el);
       });
     }
@@ -1509,7 +1661,7 @@
     const pad = $('pad');
     if (!pad) return;
     pad.querySelectorAll('[data-pal]').forEach((el) => el.classList.toggle('active', el.dataset.pal === S.palette));
-    pad.querySelectorAll('[data-preset]').forEach((el) => el.classList.toggle('active', +el.dataset.preset === S.visual.preset));
+    pad.querySelectorAll('[data-preset]').forEach((el) => el.classList.toggle('active', +el.dataset.preset === presetIdx()));
   }
 
   $('btnPad').onclick = () => set('ui.pad', { ...S.ui.pad, open: !S.ui.pad.open });
@@ -1598,7 +1750,7 @@
   // ------------------------------------------------------------ Init
   if (IS_WEB) $('outTitle').textContent = 'Output / Performance';
   initAccordions();
-  ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings'].forEach(refresh);
+  ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings', 'ceiling'].forEach(refresh);
   renderGenres();
   renderPresets();
   renderPalettes();
@@ -1610,6 +1762,8 @@
   renderVideos();
   renderPad();
   renderDevices();
+  renderShots();
+  renderSurface();
   renderDisplays();
   initSpout();
   renderMidiMaps();

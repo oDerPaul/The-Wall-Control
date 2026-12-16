@@ -1,7 +1,7 @@
 // Output-Fenster: Render-Loop, Übergänge, Compositing, Auto-Switch, Momentary-FX, Status an Control.
 
 (async function () {
-  const { PRESETS, PALETTES, GENRES } = window.META;
+  const { PALETTES, GENRES, CEILING } = window.META;
   const S = await window.bridge.getSettings();
 
   const canvas = document.getElementById('out');
@@ -16,6 +16,7 @@
   let cur = null;        // aktive Ebene { idx, state, canvas, ctx }
   let prev = null;       // ausblendende Ebene (Crossfade)
   let trans = null;      // { mode:'cross'|'black', t, T, phase?, target?, hold? }
+  const R = { audio, pal: (i) => colors[((i % colors.length) + colors.length) % colors.length] };   // Kontext für die Presets
   let autoT = 0, autoBeats = 0;
   let logoAutoT = 0, logoAutoBeats = 0;
   let blackoutEnv = S.master.blackout ? 1 : 0;
@@ -30,6 +31,7 @@
   let lastSwitchAt = performance.now();   // Zeitpunkt des letzten Preset-Wechsels (manuell oder automatisch)
   let lastCountedBeat = 0;
   let autoState = { holdLeft: 0, paused: false };
+  let calmLayer = null, calmMix = 0;      // Decke: Ebene für ruhige Passagen
 
   // ------------------------------------------------------------ Helpers
   function setPath(o, p, v) {
@@ -37,6 +39,22 @@
     let x = o;
     for (let i = 0; i < ks.length - 1; i++) x = x[ks[i]] = x[ks[i]] || {};
     x[ks[ks.length - 1]] = v;
+  }
+  // LED-Wand oder LED-Decke: eigene Preset-Liste, eigene Maße (Decke: 1 Pixel = 1 LED)
+  const Ceil = window.Ceiling;      // fehlt auf Android
+  let ceil = null;                  // Maße der Decke oder null = LED-Wand
+  const readSurface = () => { ceil = Ceil && S.surface === 'ceiling' ? CEILING.size(S.ceiling) : null; };
+  readSurface();
+  const presets = () => (ceil ? CEILING.PRESETS : window.META.PRESETS);
+  const presetIdx = () => (ceil ? Math.max(0, CEILING.PRESETS.findIndex((p) => p.id === S.ceiling.preset)) : S.visual.preset);
+  const inAuto = (i) => (ceil ? (S.ceiling.auto || {})[CEILING.PRESETS[i].id] !== false : S.visual.favorites[i] === true);
+  const syncPreset = (i) => (ceil ? setAndSync('ceiling.preset', CEILING.PRESETS[i].id) : setAndSync('visual.preset', i));
+  const isVideo = (L) => !!L && L.def.id === 'video';
+  // Streifenraum (u entlang, v quer) → Canvas
+  function stripSpace(c) {
+    const f = S.ceiling.flip;
+    if (ceil.vert) c.setTransform(0, f ? -1 : 1, 1, 0, 0, f ? ceil.L : 0);
+    else c.setTransform(f ? -1 : 1, 0, 0, 1, f ? ceil.L : 0, 0);
   }
   const genre = () => GENRES.find((g) => g.id === S.audio.genre) || GENRES[0];
 
@@ -46,7 +64,8 @@
     const x = c.getContext('2d', { alpha: false });
     x.fillStyle = '#000';
     x.fillRect(0, 0, W, H);
-    return { idx, state: PRESET_IMPL[PRESETS[idx].id].create(), canvas: c, ctx: x };
+    const def = presets()[idx], impl = (ceil ? Ceil.impl : PRESET_IMPL)[def.id];
+    return { idx, def, impl, state: impl.create(), canvas: c, ctx: x };
   }
 
   function resize() {
@@ -54,11 +73,14 @@
     const dpr = window.devicePixelRatio || 1;
     W = Math.max(16, Math.round(window.innerWidth * dpr * sc));
     H = Math.max(9, Math.round(window.innerHeight * dpr * sc));
+    if (ceil) { W = ceil.vert ? ceil.N : ceil.L; H = ceil.vert ? ceil.L : ceil.N; }
     canvas.width = W;
     canvas.height = H;
-    glowC.width = Math.max(4, W >> 2);
-    glowC.height = Math.max(4, H >> 2);
-    canvas.style.imageRendering = S.output.pixelated ? 'pixelated' : 'auto';
+    // Decke: nur entlang der Streifen verkleinern, sonst strahlt der Glow auf Nachbarstreifen
+    glowC.width = ceil && ceil.vert ? W : Math.max(4, W >> 2);
+    glowC.height = ceil && !ceil.vert ? H : Math.max(4, H >> 2);
+    gctx.imageSmoothingQuality = 'low';   // 'medium' würde auch quer verkleinern
+    canvas.style.imageRendering = ceil || S.output.pixelated ? 'pixelated' : 'auto';
     for (const L of [cur, prev]) {
       if (!L) continue;
       L.canvas.width = W; L.canvas.height = H;
@@ -67,9 +89,20 @@
     }
   }
 
+  // Wand ↔ Decke oder andere Streifenmaße
+  function applySurface() {
+    readSurface();
+    if (Ceil) Ceil.clear();
+    prev = null; trans = null; calmLayer = null;
+    resize();
+    cur = makeLayer(presetIdx());
+    autoT = 0; autoBeats = 0;
+    lastSwitchAt = performance.now();
+  }
+
   // ------------------------------------------------------------ Preset-Wechsel / Übergänge
   function selectPreset(i) {
-    i = Math.max(0, Math.min(PRESETS.length - 1, i | 0));
+    i = Math.max(0, Math.min(presets().length - 1, i | 0));
     autoT = 0; autoBeats = 0;
     lastSwitchAt = performance.now();
     const V = S.visual;
@@ -103,7 +136,7 @@
 
   function nextAuto() {
     // NUR aktivierte Presets (★). Keins aktiviert → kein automatischer Wechsel.
-    const pool = PRESETS.map((_, i) => i).filter((i) => S.visual.favorites[i] === true);
+    const pool = presets().map((_, i) => i).filter(inAuto);
     if (!pool.length) return;
     const now = trans && trans.target !== undefined ? trans.target : cur.idx;
     let next;
@@ -115,7 +148,7 @@
       next = pool.find((i) => i > now);
       if (next === undefined) next = pool[0];
     }
-    setAndSync('visual.preset', next);
+    syncPreset(next);
     selectPreset(next);
     if (S.auto.switchPalette && S.palette !== 'cycle') {
       const others = autoPalettes().filter((p) => p.id !== S.palette);
@@ -125,14 +158,15 @@
 
   function stepPreset(dir) {
     // blättert durch die aktivierten Presets (keins aktiviert → durch alle)
-    const n = PRESETS.length;
+    const n = presets().length;
+    const any = presets().some((_, i) => inAuto(i));
     const base = trans && trans.target !== undefined ? trans.target : cur.idx;
     let next = base;
     for (let k = 0; k < n; k++) {
       next = (next + dir + n) % n;
-      if (S.visual.favorites[next] === true || !S.visual.favorites.some((x) => x === true)) break;
+      if (inAuto(next) || !any) break;
     }
-    setAndSync('visual.preset', next);
+    syncPreset(next);
     selectPreset(next);
   }
 
@@ -203,8 +237,10 @@
     setPath(S, p, v);
     if (p === 'audio.deviceId') audio.start(v).then(sendDevices);
     else if (p.startsWith('output.renderScale') || p.startsWith('output.pixelated')) resize();
-    else if (p === 'visual.preset') selectPreset(v);
-    else if (p === 'master.blackout' && v) moms.clear();   // Blackout = Not-Aus für alle Flashes
+    else if (p === 'visual.preset') { if (!ceil) selectPreset(v); }
+    else if (p === 'ceiling.preset') { if (ceil) selectPreset(presetIdx()); }
+    else if (p === 'surface' || /^ceiling\.(strips|px|orient)$/.test(p)) applySurface();
+    else if (p === 'master.blackout' && v) { moms.clear(); if (Ceil) Ceil.clear(); }   // Blackout = Not-Aus für alle Flashes
     else if (p.startsWith('videos')) VideoBank.sync();
     else if (p === 'auto.enabled' || p === 'auto.mode') { autoT = 0; autoBeats = 0; }
     else if (p.startsWith('logo.auto') || p === 'logo.selected') { logoAutoT = 0; logoAutoBeats = 0; }
@@ -236,7 +272,10 @@
       // Herzschlag vom Control-Fenster: alles, was dort nicht mehr gehalten wird, sofort aus
       const t = performance.now(), alive = new Set(arg);
       for (const [id, m] of moms) { if (alive.has(id)) m.seen = t; else moms.delete(id); }
-    } else if (name === 'momReset') moms.clear();
+    } else if (name === 'shot') {
+      // Decken-Flash: jeder Aufruf ist eine eigene Instanz, laufende werden nie ersetzt
+      if (ceil && !S.master.blackout) Ceil.spawn(S.ceiling.shots[arg | 0], R.pal);
+    } else if (name === 'momReset') { moms.clear(); if (Ceil) Ceil.clear(); }
   });
 
   navigator.mediaDevices.addEventListener('devicechange', sendDevices);
@@ -266,9 +305,9 @@
       this.el.play().catch(() => {});
     },
     stop() { if (this.el) { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } this.url = ''; },
-    sync() { if (!this.list().some((v) => v.url === this.url)) { this.url && this.stop(); if (cur && PRESETS[cur.idx].id === 'video') this.next(); } },
+    sync() { if (!this.list().some((v) => v.url === this.url)) { this.url && this.stop(); if (isVideo(cur)) this.next(); } },
     tick() { // nur abspielen, solange das Video-Preset sichtbar ist (spart CPU)
-      const vis = (cur && PRESETS[cur.idx].id === 'video') || (prev && PRESETS[prev.idx].id === 'video');
+      const vis = isVideo(cur) || isVideo(prev);
       if (!this.el || !this.url) return;
       if (vis && this.el.paused) this.el.play().catch(() => {});
       else if (!vis && !this.el.paused) this.el.pause();
@@ -278,26 +317,25 @@
 
   // ------------------------------------------------------------ Start
   resize();
-  cur = makeLayer(S.visual.preset);
+  cur = makeLayer(presetIdx());
   await audio.start(S.audio.deviceId);
   sendDevices();
 
-  const R = { audio, pal: (i) => colors[((i % colors.length) + colors.length) % colors.length] };
   let last = performance.now();
 
   // Effektive Regler eines Presets: globale Werte, überschrieben durch eigene Preset-Werte
   const CFG_KEYS = ['density', 'thickness', 'speed', 'trails', 'glow', 'p1'];
-  function presetVals(idx) {
+  function presetVals(def) {
     const V = S.visual;
-    const o = (V.presetCfg && V.presetCfg[PRESETS[idx].id]) || {};
+    const o = ((ceil ? S.ceiling.presetCfg : V.presetCfg) || {})[def.id] || {};
     const r = {};
-    for (const k of CFG_KEYS) r[k] = Number.isFinite(o[k]) ? o[k] : (k === 'p1' ? 0.5 : V[k]);
+    for (const k of CFG_KEYS) r[k] = Number.isFinite(o[k]) ? o[k] : (k === 'p1' ? (def.p1opts ? 0 : 0.5) : V[k]);
     return r;
   }
 
   function renderLayer(L, base, calm) {
     const c = L.ctx;
-    const P = presetVals(L.idx);
+    const P = presetVals(L.def);
     const Smin = Math.min(W, H);
     R.density = P.density;
     R.p1 = P.p1;
@@ -305,17 +343,20 @@
     R.speed = P.speed * (1 - 0.6 * calm * S.audio.breakDim);
     const trailsEff = P.trails + (0.8 - P.trails) * Math.max(0, calm * S.audio.breakDim * 0.6);
     const decay = trailsEff <= 0.001 ? 1 : 1 - trailsEff * 0.85;
-    const decayA = 1 - Math.pow(1 - decay, base.dt * 60);
+    // Decke: jedes Bild startet bei echtem Schwarz, Nachleuchten zeichnen die Presets selbst (kein Restglimmen)
+    const decayA = ceil ? 1 : 1 - Math.pow(1 - decay, base.dt * 60);
+    if (ceil) Object.assign(R, { L: ceil.L, N: ceil.N, thk: P.thickness, trail: trailsEff });
     c.globalCompositeOperation = 'source-over';
     c.globalAlpha = 1;
     c.fillStyle = `rgba(0,0,0,${decayA})`;
     c.fillRect(0, 0, W, H);
     R.ctx = c;
     c.save();
+    if (ceil) stripSpace(c);
     try {
-      PRESET_IMPL[PRESETS[L.idx].id].draw(R, L.state);
+      L.impl.draw(R, L.state);
     } catch (e) {
-      console.error('Preset-Fehler', PRESETS[L.idx].id, e);
+      console.error('Preset-Fehler', L.def.id, e);
     }
     c.restore();
   }
@@ -352,7 +393,8 @@
     // Drop erst „scharf“, wenn der Break wirklich ≥ 2 s anhielt (kein Flattern bei vereinzelten Kicks)
     calmTime = calm > 0.5 ? calmTime + dt : 0;
     if (calmTime >= 2) dropArmed = true;
-    if (dropArmed && calm < 0.1) {
+    R.drop = dropArmed && calm < 0.1;
+    if (R.drop) {
       dropArmed = false;
       if (canSwitch && S.auto.onDrop) nextAuto();
     }
@@ -376,7 +418,7 @@
     // Auto-Logo-Wechsel
     let logoProgress = 0;
     const LA = S.logo.auto;
-    if (LA && LA.enabled && S.logo.items.length) {
+    if (!ceil && LA && LA.enabled && S.logo.items.length) {
       logoAutoT += dt;
       if (a.beat) logoAutoBeats++;
       if (LA.mode === 'beats') {
@@ -431,6 +473,8 @@
 
     logo.update(S.logo, a, t, dt, now, S.audio.snareWeight);
 
+    if (ceil) Ceil.update(dt, S.ceiling.beamWidth, S.ceiling.beamSpeed);   // läuft auch während eines Blackout-Flashs weiter
+
     // Blackout-Hüllkurve
     const bTarget = S.master.blackout ? 1 : 0;
     blackoutEnv += (bTarget - blackoutEnv) * (1 - Math.exp(-dt / 0.05));
@@ -459,7 +503,16 @@
     });
     if (prev) renderLayer(prev, R, calm);
     renderLayer(cur, R, calm);
-    const glowV = presetVals(cur.idx).glow;
+    // Decke: in ruhigen Passagen auf das gewählte Ruhe-Preset überblenden
+    const calmId = ceil && CEILING.CALM.includes(S.ceiling.breakPreset) ? S.ceiling.breakPreset : '';
+    const wantCalm = calmId && cur.def.id !== calmId && calm > 0.6 ? 1 : 0;
+    calmMix += (wantCalm - calmMix) * (1 - Math.exp(-dt / (wantCalm ? 0.9 : 0.15)));
+    const showCalm = !!calmId && calmMix > 0.01;
+    if (showCalm) {
+      if (!calmLayer || calmLayer.def.id !== calmId) calmLayer = makeLayer(CEILING.PRESETS.findIndex((p) => p.id === calmId));
+      renderLayer(calmLayer, R, calm);
+    }
+    const glowV = presetVals(cur.def).glow;
 
     // --- Composite
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -469,7 +522,8 @@
     ctx.fillRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = false;
     const bgB = Math.max(0, Math.min(1, S.master.bgBrightness ?? 1));
-    const sceneA = bgB * fade * (1 - calm * S.audio.breakDim * 0.5 * (1 - 0.3 * breath));
+    const fullA = bgB * fade * (1 - calm * S.audio.breakDim * 0.5 * (1 - 0.3 * breath));
+    const sceneA = showCalm ? fullA * (1 - calmMix) : fullA;
     if (prev) {
       ctx.globalAlpha = sceneA * (1 - crossP);
       ctx.drawImage(prev.canvas, 0, 0);
@@ -481,9 +535,15 @@
       ctx.globalAlpha = sceneA;
       ctx.drawImage(cur.canvas, 0, 0);
     }
+    if (showCalm) {
+      ctx.globalCompositeOperation = 'lighten';
+      ctx.globalAlpha = fullA * calmMix;
+      ctx.drawImage(calmLayer.canvas, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+    }
     if (glowV > 0.001) {
       gctx.globalCompositeOperation = 'copy';
-      gctx.filter = 'blur(1.5px)';
+      gctx.filter = ceil ? 'none' : 'blur(1.5px)';
       gctx.drawImage(canvas, 0, 0, glowC.width, glowC.height);
       gctx.filter = 'none';
       ctx.globalCompositeOperation = 'lighter';
@@ -494,8 +554,14 @@
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     const flashColor = isExclusive() ? colors[0] : '#ffffff';
-    logo.draw(ctx, W, H, a, t, S.logo, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), S.master.logoBrightness ?? 1);
+    if (!ceil) logo.draw(ctx, W, H, a, t, S.logo, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), S.master.logoBrightness ?? 1);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    if (ceil) {
+      stripSpace(ctx);
+      Ceil.draw(ctx, ceil.L, ceil.N, Math.max(1, S.fx.strobeRate || 12));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
 
     // --- Full-Strobe (Momentary)
     if (momStrobe) {
@@ -553,6 +619,7 @@
       beatEnv: a.beatEnv, snareEnv: a.snareEnv, bpm: a.bpm, calm: a.calm,
       beatCount: a.beatCount,
       fps, preset: trans && trans.target !== undefined ? trans.target : cur.idx, res: `${W}×${H}`,
+      surface: ceil ? 'ceiling' : 'wall', shots: ceil ? Ceil.active : 0,
       audioState: audio.state, audioError: audio.error, audioLabel: audio.label,
       colors, autoProgress: Math.min(1, autoProgress), logoProgress: Math.min(1, logoProgress),
       logoError: logo.error,

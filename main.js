@@ -139,6 +139,12 @@ function loadSettings() {
     .map((v) => ({ path: v.path, name: v.name || path.basename(v.path), url: pathToFileURL(v.path).href, on: v.on !== false }));
   if (!isObj(s.visual.presetCfg)) s.visual.presetCfg = {};
   s.master.blackout = false; // nie im Blackout starten
+  // LED-Decke
+  if (!['wall', 'ceiling'].includes(s.surface)) s.surface = 'wall';
+  if (!isObj(s.ceiling)) s.ceiling = clone(DEFAULTS.ceiling);
+  if (!META.CEILING.PRESETS.some((p) => p.id === s.ceiling.preset)) s.ceiling.preset = DEFAULTS.ceiling.preset;
+  for (const k of ['auto', 'presetCfg']) if (!isObj(s.ceiling[k])) s.ceiling[k] = {};
+  s.ceiling.shots = META.CEILING.SHOTS.map((_, i) => META.CEILING.cleanShot((s.ceiling.shots || [])[i], i));
   if (!isObj(s.output.spout)) s.output.spout = clone(DEFAULTS.output.spout);
   s.output.spout.name = Spout.cleanName(s.output.spout.name);
   s.output.spout.width = Spout.cleanSize(s.output.spout.width, DEFAULTS.output.spout.width);
@@ -204,16 +210,28 @@ function createOutput() {
   createWindowOutput();
 }
 
+// Spout-Auflösung: an der Wand frei wählbar, an der Decke durch Streifen × LEDs vorgegeben
+function spoutSize() {
+  if (settings.surface === 'ceiling') { const c = META.CEILING.size(settings.ceiling); return { width: c.w, height: c.h }; }
+  return { width: settings.output.spout.width, height: settings.output.spout.height };
+}
+function resizeSpout() {
+  if (!spout || !outputWin) return;
+  const { width, height } = spoutSize();
+  outputWin.setContentSize(width, height);
+}
+
 function createSpoutOutput() {
   const cfg = settings.output.spout;
+  const size = spoutSize();
   const win = new BrowserWindow({
     title: OUTPUT_TITLE,
     show: false,
     frame: false,
     useContentSize: true,
     enableLargerThanScreen: true,
-    width: cfg.width,
-    height: cfg.height,
+    width: size.width,
+    height: size.height,
     backgroundColor: '#000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -224,7 +242,7 @@ function createSpoutOutput() {
     },
   });
   outputWin = win;
-  win.setContentSize(cfg.width, cfg.height);   // sonst begrenzt Windows die Höhe auf den Arbeitsbereich
+  win.setContentSize(size.width, size.height);   // sonst begrenzt Windows die Höhe auf den Arbeitsbereich
   spout = Spout.attach(win, cfg, {
     info: (d) => { if (outputWin === win) sendTo(controlWin, 'spout:info', { supported: true, ...d }); },
     preview: (f) => { if (outputWin === win) sendTo(controlWin, 'spout:preview', f); },
@@ -271,7 +289,7 @@ function applySpoutSetting(p) {
   } else if (!spout) return;
   else if (p === 'output.spout.name') spout.rename(cfg.name);
   else if (p === 'output.spout.preview') spout.setPreview(cfg.preview);
-  else if (p === 'output.spout.width' || p === 'output.spout.height') outputWin.setContentSize(cfg.width, cfg.height);
+  else if (p === 'output.spout.width' || p === 'output.spout.height') resizeSpout();
 }
 
 function createWindowOutput() {
@@ -367,6 +385,7 @@ function setupIpc() {
     setPath(settings, p, value);
     saveSoon();
     if (p.startsWith('output.spout.') && Spout.supported) applySpoutSetting(p);
+    else if (p === 'surface' || /^ceiling\.(strips|px|orient)$/.test(p)) resizeSpout();
     if (p === 'output.alwaysOnTop' && outputWin) outputWin.setAlwaysOnTop(!!value, 'screen-saver');
     for (const w of [outputWin, controlWin]) {
       if (w && !w.isDestroyed() && w.webContents !== e.sender) w.webContents.send('settings:changed', p, value);
