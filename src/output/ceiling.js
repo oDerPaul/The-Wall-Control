@@ -58,7 +58,7 @@
   let count = 0;
 
   function spawn(cfg, pal) {
-    if (!cfg || shots.length >= MAX) return false;
+    if (!cfg || shots.length >= MAX) return '';
     count++;
     const fixed = cfg.color === 'white' ? '#ffffff' : cfg.color === 'current' ? pal(count) : cfg.color;
     const color = () => (cfg.color === 'multi' ? pick(VIVID) : fixed);
@@ -75,7 +75,7 @@
       }
     }
     shots.push(s);
-    return true;
+    return s.color;
   }
 
   // Die Faktoren mulW/mulS (Fader) wirken live auf alle fliegenden Balken

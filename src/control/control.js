@@ -1,7 +1,7 @@
 // Control-Fenster: bindet alle Regler an die Settings, zeigt Live-Status, MIDI & Szenen.
 
 (async function () {
-  const { PRESETS, PALETTES, GENRES, SCENE_SLOTS, CEILING, CLIPS } = window.META;
+  const { PRESETS, PALETTES, GENRES, SCENE_SLOTS, CEILING, CLIPS, NET, ROOM } = window.META;
   const bridge = window.bridge;
   // Plattform: win32 / linux (Electron) · android (TV-App) · remote (Browser im WLAN)
   const PLATFORM = bridge.platform || 'win32';
@@ -48,6 +48,8 @@
     beats: (v) => v + ' Beats',
     int: (v) => String(v),
     beatsOff: (v) => (+v ? v + ' Beats' : 'nie'),
+    msSign: (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' ms',
+    room: (v) => CEILING.beamTime(v).toFixed(2) + ' s über die Decke',
     pos: (v) => (Math.abs(v) < 0.005 ? 'Mitte' : (v > 0 ? '+' : '') + Math.round(v * 100)),
   };
 
@@ -61,6 +63,7 @@
     return el.value;
   }
 
+  $('syncRole').innerHTML = NET.ROLES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
   document.querySelectorAll('[data-path]').forEach((el) => {
     const p = el.dataset.path;
     writeEl(el, getPath(S, p));
@@ -84,6 +87,8 @@
     });
     if (path.startsWith('visual.') || path === 'visual') { renderPresets(); updateVisibility(); renderPresetCfg(); }
     if (path === 'surface') renderSurface();
+    if (path.startsWith('sync') || path.startsWith('artnet')) renderNet();
+    if (path === 'sync.role') renderPad();
     if (path === 'ceiling.preset' || path === 'ceiling.auto' || path === 'ceiling.presetCfg') { renderPresets(); renderPresetCfg(); }
     if (path === 'ceiling.auto') renderPad();
     if (path === 'ceiling.preset') updatePadActive();
@@ -1060,6 +1065,9 @@
     rgbBurst:      { label: 'RGB-Glitch-Burst (halten)',  type: 'momentary' },
     preset:        { label: 'Preset starten',             type: 'trigger', arg: 'preset' },
     ...(IS_WEB ? {} : {
+      roomLaunch:    { label: 'Raum: Wand → Decke',         type: 'trigger' },
+      roomImpact:    { label: 'Raum: Decke → Wand',         type: 'trigger' },
+      roomPing:      { label: 'Raum: Ping-Pong',            type: 'trigger' },
       clip:          { label: 'Clip / Meme abspielen',      type: 'clip', arg: 'clip' },
       shot:          { label: 'Decken-Flash abfeuern',      type: 'trigger', arg: 'shot' },
       ceilingPreset: { label: 'Decken-Preset starten',      type: 'trigger', arg: 'ceilingPreset' },
@@ -1270,6 +1278,9 @@
     switch (m.action) {
       case 'preset': set('visual.preset', Math.min(PRESETS.length - 1, m.arg | 0)); break;
       case 'shot': fireShot(m.arg | 0); break;
+      case 'roomLaunch': fireRoom('launch'); break;
+      case 'roomImpact': fireRoom('impact'); break;
+      case 'roomPing': fireRoom('ping'); break;
       case 'ceilingPreset': set('ceiling.preset', m.arg); break;
       case 'palette': set('palette', m.arg); break;
       case 'scene': recallScene(m.arg | 0); break;
@@ -1397,6 +1408,104 @@
   }
   $('displays').addEventListener('focus', renderDisplays);
 
+  // ------------------------------------------------------------ LAN-Sync, Raum-Übergabe, Art-Net
+  let netInfo = null, blackBy = '';
+  const SURF = { wall: 'LED-Wand', ceiling: 'LED-Decke' };
+  function setState(id, cls, text) {
+    const el = $(id);
+    el.className = 'hint netstate ' + cls;
+    if (el.textContent !== text) el.textContent = text;
+  }
+  function syncText(y) {
+    const who = (p) => `${SURF[p.surface]} (${p.ip})`;
+    const list = y.peers.map(who).join(', ');
+    if (y.role === 'off') return ['', 'Aus – dieser Rechner läuft für sich allein.', ''];
+    if (y.error) return ['err', y.error, 'Fehler'];
+    if (y.version) return ['err', 'Ein Rechner im Netz nutzt eine andere Version von The Wall Control. Bitte überall dieselbe installieren.', 'Version'];
+    if (y.twoMasters) return ['warn', `Zwei Master im Netz (${list}). Bitte nur einen Rechner auf Master stellen.`, 'zwei Master'];
+    if (y.role === 'master') return y.ok ? ['ok', '● Verbunden mit ' + list, 'verbunden'] : ['warn', 'Kein anderer Rechner gefunden. Dort LAN-Sync auf Slave stellen, gleicher Port, Firewall erlauben.', 'allein'];
+    if (y.ok) return ['ok', '● Folgt dem Master ' + y.master, 'folgt'];
+    if (y.lost) return ['warn', `Master ${y.master} antwortet nicht – dieser Rechner läuft allein weiter.`, 'Master weg'];
+    return ['warn', 'Warte auf den Master. Gleicher Port, gleiches Netzwerk, Firewall erlauben.', 'wartet'];
+  }
+  function artText(a, d) {
+    const who = a.owner ? `„${a.owner}“` : 'ein anderes Programm';
+    const share = a.owner ? `\nPort 6454 wird auf diesem PC auch von ${who} genutzt. Das klappt nur, wenn die GrandMA als Broadcast sendet. Sicherer: Art-Net auf dem anderen PC empfangen.` : '';
+    const other = a.others.length ? `\nAußerdem kommt an: Universum ${a.others.join(', ')}` : '';
+    if (d && d.relay) return ['ok', `● GrandMA-Werte kommen per LAN-Sync von ${d.ip}` + (a.state === 'busy' ? `\nPort 6454 ist auf diesem PC durch ${who} belegt – hier nicht nötig.` : ''), 'per LAN-Sync'];
+    if (a.state === 'off') return ['', 'Aus', ''];
+    if (a.state === 'busy') return ['err', `Port 6454 ist auf diesem PC durch ${who} belegt. Art-Net hier ausschalten und auf dem anderen PC empfangen – LAN-Sync reicht die Werte weiter. Neuer Versuch alle 5 s.`, 'Port belegt'];
+    if (a.state === 'error') return ['err', a.error, 'Fehler'];
+    if (a.state === 'ok') return [a.owner ? 'warn' : 'ok', '● Empfang von ' + a.from + share, 'Empfang'];
+    if (a.short) return ['err', 'Das Universum endet vor dem letzten der 10 Kanäle. Bitte eine kleinere Startadresse wählen.', 'Adresse'];
+    return ['warn', (a.state === 'lost' ? 'Signal verloren – es gelten die Werte der App.' : 'Port offen, aber noch keine Daten für dieses Universum.') + other + share, a.state === 'lost' ? 'Signal weg' : 'wartet'];
+  }
+  // Klartext je Kanal
+  function dmxText(i, ch) {
+    const v = NET.decode(ch);
+    return [
+      FMT.pct(v.dim), v.color ? 'an ' + v.color : 'aus', '', '', '',
+      { '': 'aus', strobeWhite: 'White Strobe', strobeColor: 'Color Strobe', beatFlash: 'Beat-Flash', shot: 'Decken-Flash 1' }[v.fx],
+      v.black ? 'SCHWARZ' : 'aus', v.scene ? 'Szene ' + v.scene : '–', v.auto === null ? 'App entscheidet' : v.auto ? 'an' : 'Pause', v.logo ? FMT.pct(v.logo) : 'aus',
+    ][i];
+  }
+  function renderNet() {
+    if (IS_WEB || !netInfo) return;
+    const { sync: y, art: a, dmx: d } = netInfo;
+    $('syncOpts').style.display = S.sync.role === 'off' ? 'none' : '';
+    document.querySelector('.sync-slave').style.display = S.sync.role === 'slave' ? '' : 'none';
+    const s = syncText(y), g = artText(a, d);
+    setState('syncState', s[0], s[1]);
+    const v = d && NET.decode(d.ch);
+    const dark = v && !v.black && v.dim < 0.02 ? '\nAchtung: Der GrandMA-Dimmer steht auf 0 %, das Bild ist deshalb dunkel.' : '';
+    setState('artState', dark ? 'warn' : g[0], g[1] + dark);
+    $('syncShort').textContent = s[2];
+    $('artShort').textContent = g[2];
+    const chips = (y.role === 'off' ? '' : `<span data-go="sync" class="${s[0]}">LAN ${s[2]}</span>`) + (a.state === 'off' && !d ? '' : `<span data-go="artnet" class="${dark ? 'warn' : g[0]}">MA ${dark ? 'Dimmer 0' : g[2]}</span>`);
+    if ($('netChips').dataset.h !== chips) { $('netChips').innerHTML = chips; $('netChips').dataset.h = chips; }
+    // Blackout von außen deutlich machen
+    blackBy = v && v.black ? 'GrandMA' : y.black ? 'Master' : '';
+    $('blackout').classList.toggle('net', !!blackBy);
+    $('blackout').textContent = blackBy ? 'BLACKOUT: ' + blackBy : 'BLACKOUT';
+    // DMX-Monitor
+    const mon = $('dmxMon');
+    mon.classList.toggle('off', !d);
+    mon.style.display = S.artnet.on || d ? '' : 'none';
+    if (!mon.firstChild) {
+      mon.innerHTML = NET.CHANNELS.map(([n, t]) => `<div class="ch" title="${esc(t)}"><i></i><label>${esc(n)}</label><div class="bar"><b></b><span></span></div><em></em></div>`).join('');
+    }
+    [...mon.children].forEach((row, i) => {
+      const val = d ? d.ch[i] : 0;
+      row.children[0].textContent = S.artnet.address + i;
+      row.querySelector('b').style.width = val / 2.55 + '%';
+      row.querySelector('span').textContent = d ? dmxText(i, d.ch) : '';
+      row.children[3].textContent = d ? val : '–';
+    });
+  }
+  let roomLast = 'launch', roomTimer = null;
+  function fireRoom(type) { bridge.cmd('room', type); }
+  document.querySelectorAll('[data-room]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (b.dataset.room !== 'mark') roomLast = b.dataset.room;
+      fireRoom(b.dataset.room);
+    });
+  });
+  $('roomLoop').onchange = (e) => {
+    clearInterval(roomTimer);
+    if (!e.target.checked) return;
+    fireRoom(roomLast);
+    let n = 0;
+    roomTimer = setInterval(() => { if (roomLast !== 'ping' || n++ % 2) fireRoom(roomLast); }, 2000);
+  };
+  $('netChips').onclick = (e) => {
+    const sec = e.target.dataset.go && document.querySelector(`[data-sec="${e.target.dataset.go}"]`);
+    if (sec) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  if (bridge.onNetInfo) {
+    bridge.onNetInfo((d) => { netInfo = d; renderNet(); });
+    bridge.onNetScene((i) => recallScene(i));
+  }
+
   // ------------------------------------------------------------ Tastatur
   const holdKeys = { s: 'strobe', x: 'blackoutFlash' };
   document.addEventListener('keydown', (e) => {
@@ -1467,8 +1576,9 @@
     au.classList.toggle('err', st.audioState === 'error');
     const sw = st.colors.map((c) => `<i style="background:${c}"></i>`).join('');
     if ($('stColors').dataset.sw !== sw) { $('stColors').innerHTML = sw; $('stColors').dataset.sw = sw; }
-    $('autoProg').style.width = (S.auto.enabled ? st.autoProgress * 100 : 0) + '%';
-    const as = !S.auto.enabled ? '' : st.autoInTrans ? '⏳ Übergang läuft – Wechsel gesperrt'
+    const auto = st.autoOn ?? S.auto.enabled;
+    $('autoProg').style.width = (auto ? st.autoProgress * 100 : 0) + '%';
+    const as = st.follows ? '⇄ Wechsel kommen vom Master' : auto !== S.auto.enabled ? (auto ? 'GrandMA: Auto-Switch an' : 'GrandMA: Auto-Switch pausiert') : !auto ? '' : st.autoInTrans ? '⏳ Übergang läuft – Wechsel gesperrt'
       : st.autoHold > 0.05 ? `🔒 Haltezeit: noch ${Math.ceil(st.autoHold)} s`
       : st.autoPaused ? '⏸ Ruhige Phase – Auto-Switch pausiert' : '✓ Bereit für nächsten Wechsel';
     if ($('autoState').textContent !== as) $('autoState').textContent = as;
@@ -1604,7 +1714,7 @@
 
   // ------------------------------------------------------------ Touch-Quick-Pad-Sidebar
   const PAD_BLOCKS = [
-    ['flashes', 'Live-Flashes (halten)'], ...(IS_WEB ? [] : [['clips', 'Clips & Memes'], ['shots', 'Decken-Flashes']]), ['latch', 'Dauer-An (einrasten)'], ['colors', 'Farb-Shortcuts'],
+    ['flashes', 'Live-Flashes (halten)'], ...(IS_WEB ? [] : [['clips', 'Clips & Memes'], ['shots', 'Decken-Flashes'], ['room', 'Raum-Übergabe']]), ['latch', 'Dauer-An (einrasten)'], ['colors', 'Farb-Shortcuts'],
     ['scenes', 'Szenen'], ['presets', 'Preset-Favoriten'],
   ];
   const PAD_FLASHES = [
@@ -1758,6 +1868,21 @@
         bindShot(el, i);
         g.append(el);
       });
+    }
+    // Raum-Übergabe (nur wenn mehrere Rechner zusammenarbeiten)
+    g = !IS_WEB && S.sync.role !== 'off' ? block('room', 'Raum-Übergabe') : null;
+    if (g) {
+      for (const [type, label] of ROOM.TYPES) {
+        const el = padEl(`${esc(label)}<small>${{ launch: '▲', impact: '▼', ping: '⇅' }[type]}</small>`, 'shotpad');
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button > 0) return;
+          e.preventDefault();
+          fireRoom(type);
+          el.classList.add('hit');
+          setTimeout(() => el.classList.remove('hit'), 90);
+        });
+        g.append(el);
+      }
     }
     // 2) Dauer-An (einrasten)
     g = block('latch', 'Dauer-An · Tap = an/aus');
@@ -1913,7 +2038,7 @@
   // ------------------------------------------------------------ Init
   if (IS_WEB) $('outTitle').textContent = 'Output / Performance';
   initAccordions();
-  ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings', 'ceiling'].forEach(refresh);
+  ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings', 'ceiling', 'sync', 'artnet', 'room'].forEach(refresh);
   renderGenres();
   renderPresets();
   renderPalettes();

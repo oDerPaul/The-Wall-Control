@@ -18,6 +18,14 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Je Clip: *One-Shot*, *Halten* oder *An/Aus*, Größe, Position, Chroma-Key, Schwarz → transparent, Einfärben, Retro-Pixel, Bass-Bounce.
 - Blackout bricht alle Clips ab. Dateien bis 200 MB werden in den Datenordner kopiert und wandern mit dem USB-Stick mit.
 
+### Neu – Mehrere Rechner (Windows & Linux)
+- **LAN-Sync** (Master/Slave, nur lokales Netz): Farben, Blackout & Flashes, Genre-Profil, auf Wunsch Auto-Switch- und Beat-Impulse.
+  Fällt der Master aus, läuft der Slave nach 3 s allein weiter.
+- **Raum-Übergabe:** Wand → Decke, Decke → Wand und Raum-Ping-Pong per Pad, MIDI oder beim Drop. Test-Knöpfe, Timing-Regler
+  (−100 … +200 ms) und „Streifen zeigen“ zum Einmessen ohne Musik; die Werte gelten automatisch für beide Rechner.
+- **Art-Net / GrandMA2:** 10-Kanal-Profil (Dimmer, RGB, Flashes, Blackout, Szenen, Auto-Switch, Logo) mit Live-Monitor.
+  Ein Rechner empfängt und gibt die Werte per LAN-Sync weiter. Belegt ein anderes Programm den Port 6454, nennt die App es beim Namen.
+
 ### Neu – Logos
 - **Animierte Logos** (GIF, WebP, APNG) mit allen Logo-Funktionen: Chroma-Key, Invertieren, Effekte, Gruppen, Auto-Wechsel.
 

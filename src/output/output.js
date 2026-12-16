@@ -44,7 +44,18 @@
   // LED-Wand oder LED-Decke: eigene Preset-Liste, eigene Maße (Decke: 1 Pixel = 1 LED)
   const Ceil = window.Ceiling;      // fehlt auf Android
   const Clips = window.Clips;       // fehlt auf Android
-  const clearFlashes = () => { moms.clear(); if (Ceil) Ceil.clear(); if (Clips) Clips.clear(); };
+  const Room = window.Handoff;      // Raum-Übergabe, fehlt auf Android
+  const clearFlashes = () => { moms.clear(); if (Ceil) Ceil.clear(); if (Clips) Clips.clear(); if (Room) Room.clear(); };
+  // Ebene von LAN-Master und GrandMA: liegt über den Einstellungen, wird nie gespeichert (App < Master < GrandMA)
+  let N = { sync: null, dmx: null };
+  let netBeatAt = -1e9;
+  const report = (d) => { if (window.bridge.onNet) window.bridge.status(d); };   // Ereignisse für die anderen Rechner
+  const isBlack = () => !!(S.master.blackout || (N.sync && N.sync.black) || (N.dmx && N.dmx.black));
+  const netMoms = () => [...(N.sync ? N.sync.moms : []), ...(N.dmx && N.dmx.fx && N.dmx.fx !== 'shot' ? [N.dmx.fx] : [])];
+  // Genre vom Master, solange es vom eigenen abweicht (sonst gelten die selbst nachgeregelten Werte)
+  const netGenre = () => (N.sync && N.sync.genre && N.sync.genre !== S.audio.genre ? GENRES.find((g) => g.id === N.sync.genre) : null);
+  const follows = () => !!(N.sync && N.sync.auto);        // Preset-Wechsel kommen vom Master
+  const autoOn = () => !follows() && (N.dmx && N.dmx.auto !== null ? N.dmx.auto : S.auto.enabled);
   let ceil = null;                  // Maße der Decke oder null = LED-Wand
   const readSurface = () => { ceil = Ceil && S.surface === 'ceiling' ? CEILING.size(S.ceiling) : null; };
   readSurface();
@@ -59,7 +70,7 @@
     if (ceil.vert) c.setTransform(0, f ? -1 : 1, 1, 0, 0, f ? ceil.L : 0);
     else c.setTransform(f ? -1 : 1, 0, 0, 1, f ? ceil.L : 0, 0);
   }
-  const genre = () => GENRES.find((g) => g.id === S.audio.genre) || GENRES[0];
+  const genre = () => netGenre() || GENRES.find((g) => g.id === S.audio.genre) || GENRES[0];
 
   function makeLayer(idx) {
     const c = document.createElement('canvas');
@@ -97,6 +108,7 @@
     readSurface();
     if (Ceil) Ceil.clear();
     if (Clips) Clips.clear();
+    if (Room) Room.clear();
     prev = null; trans = null; calmLayer = null;
     resize();
     cur = makeLayer(presetIdx());
@@ -138,6 +150,11 @@
     window.bridge.set(path, value);
   }
 
+  // automatischer Wechsel: als Impuls auch an die anderen Rechner
+  function autoSwitch() {
+    nextAuto();
+    report({ kind: 'switch' });
+  }
   function nextAuto() {
     // NUR aktivierte Presets (★). Keins aktiviert → kein automatischer Wechsel.
     const pool = presets().map((_, i) => i).filter(inAuto);
@@ -198,7 +215,8 @@
   // ------------------------------------------------------------ Farben
   // Nur die gewählten Farben verwenden (keine additiven Mischfarben): eigene Farben + Einzelfarb-Paletten
   const SOLO = new Set(['custom', 'red', 'green', 'blue', 'mono']);
-  const isExclusive = () => SOLO.has(S.palette);
+  let excl = 0, appColors = colors, appExcl = 0;      // 0 = Palette, 1 = Einzelfarbe, 2 = eigene Farben
+  const isExclusive = () => excl > 0;
 
   // Paletten, die für automatische Farbwechsel freigegeben sind
   function autoPalettes() {
@@ -211,6 +229,13 @@
   };
   let cycleIdx = 0, cycleBeats = 0;
   function updateColors(t, a) {
+    pickColors(t, a);
+    appColors = colors;
+    appExcl = excl = S.palette === 'custom' ? 2 : SOLO.has(S.palette) ? 1 : 0;
+    if (N.sync && N.sync.colors) { colors = N.sync.colors; excl = N.sync.exclusive; }
+    if (N.dmx && N.dmx.color) { colors = [N.dmx.color]; excl = 2; }
+  }
+  function pickColors(t, a) {
     if (S.palette === 'custom') { colors = customColors(); return; }
     const p = PALETTES.find((x) => x.id === S.palette) || PALETTES[0];
     if (p.colors) { colors = p.colors; return; }
@@ -253,6 +278,25 @@
     if ((p === 'logo.items' || p === 'logo.activeGroup') && S.logo.auto.enabled && S.logo.selected >= 0 && !inRotation(S.logo.items[S.logo.selected])) nextLogo();
   });
 
+  if (window.bridge.onNet) window.bridge.onNet((d) => {
+    const wasBlack = isBlack(), isStrobe = (ty) => ty.startsWith('strobe'), strobed = netMoms().some(isStrobe);
+    N = d;
+    if (!wasBlack && isBlack()) clearFlashes();
+    if (!strobed && netMoms().some(isStrobe)) { strobeStart = performance.now(); lastStrobeCycle = -1; }
+  });
+
+  // Decken-Flash: jeder Aufruf ist eine eigene Instanz, laufende werden nie ersetzt
+  function fireShot(i) {
+    if (!ceil || isBlack()) return;
+    const c = S.ceiling.shots[i];
+    const col = Ceil.spawn(c && N.dmx && N.dmx.color ? { ...c, color: 'current' } : c, R.pal);
+    // Balken in Richtung Wand: dort beim Eintreffen einen Einschlag auslösen
+    if (col && c.type === 'beam' && c.dir === (S.room.edge === 'back' ? 'fwd' : 'rev') && S.room.shots && S.sync.role !== 'off') {
+      report({ kind: 'room', type: 'hit', color: toHex(col), in: CEILING.beamTime(c.speed) * 1000 / Math.max(0.05, S.ceiling.beamSpeed) });
+    }
+  }
+  const toHex = (c) => '#' + Ceil.kit.rgb(c).map((v) => v.toString(16).padStart(2, '0')).join('');
+
   window.bridge.onCmd((name, arg) => {
     if (name === 'tap') audio.tap();
     else if (name === 'next') stepPreset(1);
@@ -278,11 +322,15 @@
       const t = performance.now(), alive = new Set(arg);
       for (const [id, m] of moms) { if (alive.has(id)) m.seen = t; else moms.delete(id); }
     } else if (name === 'shot') {
-      // Decken-Flash: jeder Aufruf ist eine eigene Instanz, laufende werden nie ersetzt
-      if (ceil && !S.master.blackout) Ceil.spawn(S.ceiling.shots[arg | 0], R.pal);
+      fireShot(arg | 0);
     } else if (name === 'clip') {
-      if (Clips && !ceil && !S.master.blackout) Clips.fire(arg);      // One-Shot
-    } else if (name === 'momReset') clearFlashes();
+      if (Clips && !ceil && !isBlack()) Clips.fire(arg);      // One-Shot
+    } else if (name === 'room') {
+      if (Room && !isBlack()) Room.fire(arg, performance.now() - (arg.late || 0));
+    } else if (name === 'netSwitch') {
+      if (!trans && !(N.dmx && N.dmx.auto === false)) nextAuto();
+    } else if (name === 'netBeat') { netBeatAt = performance.now(); audio.tapPending = true; }
+    else if (name === 'momReset') clearFlashes();
   });
 
   navigator.mediaDevices.addEventListener('devicechange', sendDevices);
@@ -338,9 +386,10 @@
   const CFG_KEYS = ['density', 'thickness', 'speed', 'trails', 'glow', 'p1'];
   function presetVals(def) {
     const V = S.visual;
+    const G = netGenre();
     const o = ((ceil ? S.ceiling.presetCfg : V.presetCfg) || {})[def.id] || {};
     const r = {};
-    for (const k of CFG_KEYS) r[k] = Number.isFinite(o[k]) ? o[k] : (k === 'p1' ? (def.p1opts ? 0 : 0.5) : V[k]);
+    for (const k of CFG_KEYS) r[k] = Number.isFinite(o[k]) ? o[k] : (k === 'p1' ? (def.p1opts ? 0 : 0.5) : G && k === 'trails' ? G.dyn.trails : V[k]);
     return r;
   }
 
@@ -398,7 +447,12 @@
 
     VideoBank.tick();
     audio.bpmRange = genre().bpm;
-    const a = audio.update(dt, now, S.audio);
+    const G = netGenre();
+    let AS = G ? { ...S.audio, ...G.audio } : S.audio;
+    if (now - netBeatAt < 3000) AS = { ...AS, beatThreshold: Infinity };     // Beats kommen vom Master
+    const a = audio.update(dt, now, AS);
+    if (a.beat) report({ kind: 'beat' });
+    const LG = G ? { ...S.logo, bounceSpeed: G.dyn.bounceSpeed } : S.logo;
     updateColors(t, a);
     const fTarget = Math.max(0, Math.min(1, S.master.filter ?? 1));
     filt += (fTarget - filt) * (1 - Math.exp(-real / 0.03));
@@ -409,7 +463,8 @@
     const minHold = Math.max(0, S.auto.minHold ?? 15);
     const holdLeft = Math.max(0, minHold - (now - lastSwitchAt) / 1000);
     const breakPause = S.auto.pauseOnBreak !== false && calm > 0.5;
-    const canSwitch = S.auto.enabled && !trans && holdLeft <= 0;   // ← einzige Stelle, die Auto-Wechsel erlaubt
+    const auto = autoOn();
+    const canSwitch = auto && !trans && holdLeft <= 0;   // ← einzige Stelle, die Auto-Wechsel erlaubt
 
     // Drop erst „scharf“, wenn der Break wirklich ≥ 2 s anhielt (kein Flattern bei vereinzelten Kicks)
     calmTime = calm > 0.5 ? calmTime + dt : 0;
@@ -417,24 +472,29 @@
     R.drop = dropArmed && calm < 0.1;
     if (R.drop) {
       dropArmed = false;
-      if (canSwitch && S.auto.onDrop) nextAuto();
+      if (canSwitch && S.auto.onDrop) autoSwitch();
+      // Raum-Übergabe beim Drop (löst nur ein Rechner aus, der Slave folgt)
+      if (Room && S.room.drop && !(N.sync && N.sync.on)) {
+        const all = window.META.ROOM.TYPES.map(([k]) => k);
+        report({ kind: 'room', type: S.room.drop === 'random' ? all[Math.floor(Math.random() * all.length)] : S.room.drop });
+      }
     }
 
     let autoProgress = 0;
-    if (S.auto.enabled && !trans && !breakPause) {
+    if (auto && !trans && !breakPause) {
       autoT += real;
       // nur echte, entprellte Kicks zählen (≥ 280 ms Abstand, Mindestpegel)
       if (a.beat && a.bass > 0.25 && now - lastCountedBeat >= 280) { autoBeats++; lastCountedBeat = now; }
       if (S.auto.mode === 'beats') {
         autoProgress = autoBeats / Math.max(1, S.auto.beats);
-        if (autoBeats >= S.auto.beats && canSwitch) nextAuto();
+        if (autoBeats >= S.auto.beats && canSwitch) autoSwitch();
       } else {
         const iv = Math.max(S.auto.seconds, minHold);
         autoProgress = autoT / Math.max(1, iv);
-        if (autoT >= iv && canSwitch && (a.beat || autoT >= iv + 2)) nextAuto();
+        if (autoT >= iv && canSwitch && (a.beat || autoT >= iv + 2)) autoSwitch();
       }
     }
-    if (S.auto.enabled && holdLeft > 0) autoProgress = Math.min(autoProgress, 1 - holdLeft / Math.max(1, minHold));
+    if (auto && holdLeft > 0) autoProgress = Math.min(autoProgress, 1 - holdLeft / Math.max(1, minHold));
     autoState = { holdLeft, paused: breakPause, inTrans: !!trans };
     // Auto-Logo-Wechsel
     let logoProgress = 0;
@@ -476,7 +536,7 @@
     // strobeMode: 'setting' (Einstellung fx.strobeColor) | 'white' | 'color'
     let momStrobe = false, strobeMode = 'setting', momBlack = false, momLogo = null, momBeatFlash = false, momRgb = false;
     const heldClips = new Set();
-    for (const m of moms.values()) {
+    for (const m of [...moms.values(), ...netMoms().map((type) => ({ type }))]) {
       if (m.type === 'clip') heldClips.add(m.arg);
       else if (m.type === 'strobe') { momStrobe = true; }
       else if (m.type === 'strobeWhite') { momStrobe = true; strobeMode = 'white'; }
@@ -494,13 +554,13 @@
     beatFlashEnv *= Math.exp(-dt / 0.07);
     logo.forceRgb = momRgb;
 
-    logo.update(S.logo, a, t, dt, now, S.audio.snareWeight);
+    logo.update(LG, a, t, dt, now, AS.snareWeight);
 
     if (Clips) { Clips.hold(ceil ? new Set() : heldClips); Clips.update(real); }
     if (ceil) Ceil.update(real, S.ceiling.beamWidth, S.ceiling.beamSpeed);   // läuft auch während eines Blackout-Flashs weiter
 
     // Blackout-Hüllkurve
-    const bTarget = S.master.blackout ? 1 : 0;
+    const bTarget = isBlack() ? 1 : 0;
     blackoutEnv += (bTarget - blackoutEnv) * (1 - Math.exp(-dt / 0.05));
     if (blackoutEnv > 0.995 || momBlack) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -579,15 +639,16 @@
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     const flashColor = isExclusive() ? colors[0] : '#ffffff';
-    if (!ceil) logo.draw(ctx, W, H, a, t, S.logo, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), S.master.logoBrightness ?? 1);
+    if (!ceil) logo.draw(ctx, W, H, a, t, LG, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), (S.master.logoBrightness ?? 1) * (N.dmx ? N.dmx.logo : 1));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     if (Clips && !ceil) Clips.draw(ctx, W, H, a, colors[0]);
     if (ceil) {
       stripSpace(ctx);
       Ceil.draw(ctx, ceil.L, ceil.N, Math.max(1, S.fx.strobeRate || 12));
+      if (Room) Room.drawCeiling(ctx, ceil.L, ceil.N, S.room, now);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-    }
+    } else if (Room) Room.drawWall(ctx, W, H, now);
 
     // --- Full-Strobe (Momentary)
     if (momStrobe) {
@@ -600,7 +661,7 @@
         ctx.globalAlpha = 1;
         const useColor = strobeMode === 'color' || (strobeMode === 'setting' && S.fx.strobeColor === 'palette');
         ctx.fillStyle = useColor ? R.pal(strobeN)
-          : strobeMode === 'white' ? '#ffffff' : (S.palette === 'custom' ? colors[0] : '#ffffff');
+          : strobeMode === 'white' ? '#ffffff' : (excl === 2 ? colors[0] : '#ffffff');
         ctx.fillRect(0, 0, W, H);
       }
     }
@@ -625,7 +686,7 @@
     }
 
     // --- Master-Helligkeit & Blackout
-    const dim = 1 - Math.max(0, Math.min(1, S.master.brightness)) * (1 - blackoutEnv);
+    const dim = 1 - Math.max(0, Math.min(1, S.master.brightness)) * (N.dmx ? N.dmx.dim : 1) * (1 - blackoutEnv);
     if (dim > 0.001) {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
@@ -648,7 +709,8 @@
       surface: ceil ? 'ceiling' : 'wall', shots: ceil ? Ceil.active : 0,
       clips: Clips ? Clips.active : [], clipError: Clips ? Clips.error : '',
       audioState: audio.state, audioError: audio.error, audioLabel: audio.label,
-      colors, autoProgress: Math.min(1, autoProgress), logoProgress: Math.min(1, logoProgress),
+      colors, appColors, exclusive: appExcl, autoOn: autoOn(), follows: follows(),
+      autoProgress: Math.min(1, autoProgress), logoProgress: Math.min(1, logoProgress),
       logoError: logo.error,
       logoFx: logo.activeFx(S.logo),
       moms: [...moms.keys()],          // echter Zustand der Flashes → Pads im Control spiegeln ihn

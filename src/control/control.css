@@ -351,3 +351,29 @@ html:not(.ceiling) .ceiling-only, html.ceiling .wall-only { display: none !impor
 .shot .fire.down small, .shot .fire.latched small { color: inherit; }
 .playing { box-shadow: 0 0 0 2px var(--acc); }
 .shot .kc { width: 26px; height: 26px; padding: 0; border: 1px solid #555; }
+
+/* LAN-Sync, Raum-Übergabe, Art-Net */
+.txt { background: #0a0c10; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font: inherit; min-width: 0; }
+.card .lbl { flex: none; width: 70px; color: var(--dim); font-size: 12px; }
+.netstate { font-size: 12.5px; line-height: 1.45; white-space: pre-line; }
+.netstate.ok { color: #35d07f; }
+.netstate.warn { color: #ffb020; }
+.netstate.err { color: var(--red); }
+.dmxaddr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dmxaddr label { display: flex; flex-direction: column; gap: 3px; color: var(--dim); font-size: 11.5px; }
+.dmxaddr input { width: 100%; box-sizing: border-box; }
+.dmx { display: grid; gap: 3px; font-size: 12px; }
+.dmx .ch { display: grid; grid-template-columns: 34px 108px 1fr 34px; gap: 6px; align-items: center; }
+.dmx .ch > i { color: var(--dim); font-style: normal; text-align: right; }
+.dmx .bar { position: relative; height: 18px; background: #0a0c10; border-radius: 3px; overflow: hidden; }
+.dmx .bar b { position: absolute; inset: 0 auto 0 0; width: 0; background: #164a55; }
+.dmx .bar span { position: relative; padding: 0 6px; line-height: 18px; white-space: nowrap; }
+.dmx .ch > em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.dmx.off { opacity: 0.45; }
+.netchips { display: flex; flex-direction: column; gap: 3px; flex: none; }
+.netchips:empty { display: none; }
+.netchips span { cursor: pointer; font-size: 10.5px; padding: 1px 7px; border-radius: 9px; background: #222836; color: var(--dim); white-space: nowrap; }
+.netchips span.ok { background: #123d27; color: #5cf0a0; }
+.netchips span.warn { background: #4a3508; color: #ffcf70; }
+.netchips span.err { background: #5a1414; color: #ff9d9d; }
+.blackout.net { background: #7a1010; color: #fff; font-size: 13px; }

@@ -10,6 +10,7 @@ const { pathToFileURL } = require('url');
 const META = require('./src/shared/meta.js');
 const DEFAULTS = require('./src/shared/defaults.js');
 const Spout = require('./src/main/spout.js');
+const { Net } = require('./src/main/net.js');
 
 // Output muss auch weiterlaufen, wenn es verdeckt / im Hintergrund ist (Resolume Window Capture!)
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -54,6 +55,7 @@ const APP_ICON = path.join(__dirname, 'build', 'icon.png');
 let settings;
 let controlWin = null;
 let outputWin = null;
+let net = null;           // LAN-Sync und Art-Net
 let spout = null;         // laufende Spout-Ausgabe (dann rendert das Output-Fenster unsichtbar)
 let spoutError = '';      // Grund, warum Spout trotz Schalter nicht läuft
 let spoutReloads = 0;
@@ -158,12 +160,15 @@ function loadSettings() {
   if (!META.CEILING.PRESETS.some((p) => p.id === s.ceiling.preset)) s.ceiling.preset = DEFAULTS.ceiling.preset;
   for (const k of ['auto', 'presetCfg']) if (!isObj(s.ceiling[k])) s.ceiling[k] = {};
   s.ceiling.shots = META.CEILING.SHOTS.map((_, i) => META.CEILING.cleanShot((s.ceiling.shots || [])[i], i));
+  for (const [k, clean] of Object.entries(NET_CLEAN)) s[k] = clean(isObj(s[k]) ? s[k] : {});
   if (!isObj(s.output.spout)) s.output.spout = clone(DEFAULTS.output.spout);
   s.output.spout.name = Spout.cleanName(s.output.spout.name);
   s.output.spout.width = Spout.cleanSize(s.output.spout.width, DEFAULTS.output.spout.width);
   s.output.spout.height = Spout.cleanSize(s.output.spout.height, DEFAULTS.output.spout.height);
   return s;
 }
+
+const NET_CLEAN = { sync: META.NET.cleanSync, artnet: META.NET.cleanArtnet, room: META.ROOM.clean };
 
 const clipItem = (p, c) => ({ ...META.CLIPS.clean(c), path: p, url: pathToFileURL(p).href, kind: META.CLIPS.kindOf(p) });
 
@@ -390,15 +395,33 @@ function sendTo(win, channel, ...args) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
 }
 
+// Netzwerk-Einstellung ändern: immer bereinigt speichern und den gültigen Wert an alle Fenster zurückmelden
+function setNet(part, p, value, sender) {
+  const cur = clone(settings[part]);
+  const key = p.split('.')[1];
+  cur[key] = value;
+  const next = NET_CLEAN[part](cur);
+  if (part === 'room') next.rev = settings.room.rev + 1;
+  settings[part] = next;
+  saveSoon();
+  for (const w of [outputWin, controlWin]) {
+    if (w && !w.isDestroyed() && (w.webContents !== sender || next[key] !== value)) w.webContents.send('settings:changed', p, next[key]);
+  }
+  net.apply();
+}
+
 // ---------------------------------------------------------------- IPC
 function setupIpc() {
   ipcMain.handle('settings:get', () => settings);
 
   ipcMain.on('settings:set', (e, p, value) => {
+    const part = p.split('.')[0];
+    if (NET_CLEAN[part] && p !== part) { setNet(part, p, value, e.sender); return; }
     if (p === 'output.spout.name') value = Spout.cleanName(value);
     else if (p === 'output.spout.width' || p === 'output.spout.height') value = Spout.cleanSize(value, 1080);
     setPath(settings, p, value);
     saveSoon();
+    net.changed(p);
     if (p.startsWith('output.spout.') && Spout.supported) applySpoutSetting(p);
     else if (p === 'surface' || /^ceiling\.(strips|px|orient)$/.test(p)) resizeSpout();
     if (p === 'output.alwaysOnTop' && outputWin) outputWin.setAlwaysOnTop(!!value, 'screen-saver');
@@ -408,10 +431,10 @@ function setupIpc() {
   });
 
   // Control → Output: Befehle (Tap, Next, Prev, Audio neu laden …)
-  ipcMain.on('cmd', (_e, name, arg) => sendTo(outputWin, 'cmd', name, arg));
+  ipcMain.on('cmd', (_e, name, arg) => { if (!net.cmd(name, arg)) sendTo(outputWin, 'cmd', name, arg); });
 
   // Output → Control: Pegel, FPS, Geräteliste …
-  ipcMain.on('status', (_e, data) => sendTo(controlWin, 'status', data));
+  ipcMain.on('status', (_e, data) => { if (!net.status(data)) sendTo(controlWin, 'status', data); });
 
   ipcMain.handle('logo:pick', async () => {
     const r = await dialog.showOpenDialog(controlWin, {
@@ -507,9 +530,21 @@ app.whenReady().then(() => {
       .catch(() => cb({}));
   });
 
+  net = new Net({
+    settings: () => settings,
+    toOutput: (...a) => sendTo(outputWin, ...a),
+    toControl: (...a) => sendTo(controlWin, ...a),
+    // Raum-Einmessung vom anderen Rechner übernehmen
+    adoptRoom: (room) => {
+      settings.room = room;
+      saveSoon();
+      for (const w of [outputWin, controlWin]) sendTo(w, 'settings:changed', 'room', room);
+    },
+  });
   setupIpc();
   createOutput();
   createControl();
+  net.apply();
 
   // Diagnose: LEDWALL_SHOT=<ordner> → nach einigen Sekunden Screenshots beider Fenster speichern und beenden
   const shotDir = process.env.LEDWALL_SHOT;
@@ -556,6 +591,7 @@ app.on('second-instance', () => {
 
 app.on('before-quit', () => {
   clearTimeout(saveTimer);
+  if (net) net.stop();
   if (settings) saveNow();
 });
 

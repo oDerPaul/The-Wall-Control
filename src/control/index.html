@@ -23,6 +23,7 @@
       <div class="bri"><label>Logo</label><input type="range" data-path="master.logoBrightness" min="0" max="1" step="0.01"><output data-out="master.logoBrightness" data-fmt="pct"></output></div>
       <div class="bri master"><label>Master</label><input type="range" data-path="master.brightness" min="0" max="1" step="0.01"><output data-out="master.brightness" data-fmt="pct"></output></div>
     </div>
+    <div class="netchips electron-only" id="netChips"></div>
     <button id="btnPad" class="hbtn" title="Quick-Pad-Sidebar ein-/ausblenden">▤ Pads</button>
     <button id="btnFull" class="hbtn" title="Vollbild (F11)">⛶ Vollbild</button>
     <button id="btnAbout" class="hbtn" title="Über The Wall Control">ⓘ</button>
@@ -282,6 +283,74 @@
       <div class="hint">„Learn“ klicken → Taste/Regler am MIDI-Gerät bewegen. <kbd>Esc</kbd> bricht ab.<br>
         Halte-Aktionen (Logo-Flash, Strobe, Blackout-Flash) sind nur aktiv, solange die Taste gedrückt ist.
         Regler-Aktionen funktionieren mit CC-Drehreglern/Fadern.</div>
+    </section>
+
+    <!-- ================= NETZWERK ================= -->
+    <section class="card electron-only" data-sec="sync">
+      <h2>LAN-Sync &amp; Raum-Übergabe <small id="syncShort"></small></h2>
+      <div class="row">
+        <select data-path="sync.role" id="syncRole" class="grow"></select>
+        <label class="fld">Port <input type="number" data-path="sync.port" min="1024" max="65535"></label>
+      </div>
+      <div class="hint netstate" id="syncState"></div>
+      <div class="stack" id="syncOpts">
+        <div class="effects sync-slave">
+          <label class="chk"><input type="checkbox" data-path="sync.colors"> Farben</label>
+          <label class="chk"><input type="checkbox" data-path="sync.flashes"> Blackout &amp; Flashes</label>
+          <label class="chk"><input type="checkbox" data-path="sync.genre"> Genre-Profil</label>
+          <label class="chk" title="Wechselt sein eigenes Preset, sobald der Auto-Switch des Masters wechselt"><input type="checkbox" data-path="sync.auto"> Auto-Switch-Impuls</label>
+          <label class="chk" title="Übernimmt die Kicks des Masters – für Rechner ohne eigenes Audiosignal"><input type="checkbox" data-path="sync.beat"> Beat-Impulse</label>
+        </div>
+        <div class="row"><span class="lbl">Ziel-IP</span><input type="text" data-path="sync.target" class="txt grow" spellcheck="false" placeholder="leer = alle im Netzwerk (Broadcast)"></div>
+      </div>
+      <h2 class="sub">Raum-Übergabe <small>gilt automatisch für beide Rechner</small></h2>
+      <div class="row">
+        <button class="grow" data-room="launch">▲ Test: Wand → Decke</button>
+        <button class="grow" data-room="impact">▼ Test: Decke → Wand</button>
+      </div>
+      <div class="row">
+        <button class="grow" data-room="ping">⇅ Test: Ping-Pong</button>
+        <button class="grow" data-room="mark" title="Zeigt den Übergabe-Bereich 4 s lang auf der Decke, die Wandseite ist hell">▤ Streifen zeigen</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="roomLoop"> letzten Test alle 2 s wiederholen (zum Einmessen)</label>
+      <div class="ctl"><label>Timing: Decke gegenüber Wand <output data-out="room.offset" data-fmt="msSign"></output></label>
+        <input type="range" data-path="room.offset" data-reset="0" min="-100" max="200" step="5"></div>
+      <div class="hint">Kommt die Decke zu früh, nach rechts. Kommt sie zu spät, nach links. Doppelklick = 0.</div>
+      <div class="row">
+        <select data-path="room.edge" class="grow" title="An welchem Ende der Streifen steht die Wand?">
+          <option value="front">Wand steht vorne</option><option value="back">Wand steht hinten</option>
+        </select>
+        <label class="fld">Streifen <input type="number" data-path="room.from" min="1" max="64"></label>
+        <label class="fld">bis <input type="number" data-path="room.to" min="1" max="64"></label>
+      </div>
+      <select data-path="room.spread">
+        <option value="straight">Gerade: nur diese Streifen</option><option value="fan">Fächer: breitet sich über die ganze Decke aus</option>
+      </select>
+      <div class="ctl"><label>Tempo <output data-out="room.speed" data-fmt="room"></output></label><input type="range" data-path="room.speed" min="0" max="1" step="0.01"></div>
+      <div class="ctl"><label>Balken-Breite <output data-out="room.width" data-fmt="pct"></output></label><input type="range" data-path="room.width" min="0" max="1" step="0.01"></div>
+      <div class="ctl"><label>Intensität <output data-out="room.power" data-fmt="pct"></output></label><input type="range" data-path="room.power" min="0" max="1" step="0.01"></div>
+      <div class="ctl"><label>Beim Drop automatisch</label>
+        <select data-path="room.drop">
+          <option value="">– aus</option><option value="launch">Wand → Decke</option><option value="impact">Decke → Wand</option>
+          <option value="ping">Raum-Ping-Pong</option><option value="random">zufällig</option>
+        </select></div>
+      <label class="chk"><input type="checkbox" data-path="room.shots"> Decken-Balken Richtung Wand schlagen dort ein</label>
+    </section>
+
+    <section class="card electron-only" data-sec="artnet">
+      <h2>Art-Net / GrandMA2 <small id="artShort"></small></h2>
+      <label class="chk big"><input type="checkbox" data-path="artnet.on"> Art-Net empfangen</label>
+      <div class="hint netstate" id="artState"></div>
+      <div class="dmxaddr">
+        <label>Net <input type="number" data-path="artnet.net" min="0" max="127"></label>
+        <label>Subnet <input type="number" data-path="artnet.subnet" min="0" max="15"></label>
+        <label>Universum <input type="number" data-path="artnet.universe" min="0" max="15"></label>
+        <label>Startadresse <input type="number" data-path="artnet.address" min="1" max="503"></label>
+      </div>
+      <div class="row"><span class="lbl">Nur von IP</span><input type="text" data-path="artnet.source" class="txt grow" spellcheck="false" placeholder="leer = jedes Pult"></div>
+      <label class="chk"><input type="checkbox" data-path="artnet.forward"> per LAN-Sync an die anderen Rechner weitergeben</label>
+      <div id="dmxMon" class="dmx"></div>
+      <div class="hint">Werte der GrandMA liegen über denen der App und werden nie gespeichert. Ohne Signal gilt nach 3 s wieder die App.</div>
     </section>
 
     <!-- ================= OUTPUT ================= -->

@@ -36,6 +36,9 @@ aufgelösten RGB-LED-Wänden gut aussieht.
 - [Einbindung in Resolume Arena](#einbindung-in-resolume-arena-spout-nur-windows)
 - [LED-Decke (parallele Streifen)](#led-decke-parallele-streifen)
 - [Clips & Memes](#clips--memes)
+- [Mehrere Rechner: LAN-Sync](#mehrere-rechner-lan-sync)
+- [Raum-Übergabe Wand ↔ Decke](#raum-übergabe-wand--decke)
+- [GrandMA2 / Art-Net](#grandma2--art-net)
 - [Bedienung & Tastenkürzel](#bedienung--tastenkürzel)
 - [Tipps für den Club-Einsatz](#tipps-für-den-club-einsatz)
 - [Häufige Fragen & Fehlerbehebung](#häufige-fragen--fehlerbehebung)
@@ -89,6 +92,8 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 - **Live-Verlaufsgraph** der letzten 15 Sekunden in der Statusleiste: Bass, Mitten, Höhen, Kicks und Breaks.
 - **Absturzsichere Flashes:** Herzschlag zwischen Steuerung und Output, automatisches Lösen, BLACKOUT als Not-Aus.
 - **Szenen**, **Video-Clips** (eigene MP4/WebM, Desktop) und weiche Übergänge (Cut, Crossfade, Fade-to-Black).
+- **Mehrere Rechner (Desktop):** LAN-Sync für Farben, Blackout, Flashes und Genre, Effekte, die von der Wand auf die Decke
+  wandern, und Steuerung durch eine **GrandMA2** über Art-Net.
 - **Web-Remote (Android):** volle Control-Oberfläche im Browser von Handy oder Tablet, mehrere Geräte gleichzeitig.
 
 ## Plattformen im Vergleich
@@ -103,6 +108,7 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 | MIDI-Controller | ✅ | ✅ | –* |
 | Clip-/Meme-Overlays (GIF, MP4, WebM) | ✅ | ✅ | – (nur animierte GIF-Logos bis 600 KB) |
 | LED-Decken-Modus mit 18 Presets und Flashes | ✅ | ✅ | – |
+| LAN-Sync, Raum-Übergabe, Art-Net / GrandMA2 | ✅ | ✅ | – |
 | Direkte Spout-Ausgabe für Resolume | ✅ | – (Resolume gibt es nicht für Linux) | – |
 | Video-Clips | ✅ | ✅ | – |
 | Fernbedienung (D-Pad) | – | – | ✅ |
@@ -233,6 +239,62 @@ Videos laufen stumm. Strobe, Master und Blackout liegen über den Clips. Ein Bro
 **Effekt-Filter:** Der Regler oben im Control-Fenster (MIDI: *Regler: Effekt-Filter*) nimmt dem Visual vor dem Drop stufenlos
 die Energie. Logo, Clips und Flashes bleiben voll sichtbar. Doppelklick öffnet ihn wieder ganz.
 
+## Mehrere Rechner: LAN-Sync
+
+Verbindet z. B. den PC der LED-Wand mit dem PC der LED-Decke. Nötig ist nur ein gemeinsames lokales Netz, kein Internet.
+
+1. Auf allen Rechnern dieselbe Version von The Wall Control starten und *LAN-Sync & Raum-Übergabe* öffnen.
+2. Einen Rechner auf **Master** stellen, die anderen auf **Slave**. Der Port (6464) muss überall gleich sein.
+3. Fragt die Windows-Firewall, den Zugriff für *private Netzwerke* erlauben.
+   Windows stuft ein Netz ohne Internet oft als *öffentlich* ein. Dann in den Netzwerkeinstellungen auf *privat* umstellen.
+4. Auf dem Slave anhaken, was er übernehmen soll: Farben, Blackout & Flashes, Genre-Profil, Auto-Switch-Impuls
+   (der Slave wechselt im selben Moment sein **eigenes** Preset) und Beat-Impulse (für Rechner ohne Audiosignal).
+
+Fällt der Master aus, läuft der Slave nach 3 Sekunden allein weiter: Farben und Genre bleiben, Blackout und Flashes werden losgelassen.
+Ohne Eintrag bei *Ziel-IP* gehen die Daten an alle im Netz. Blockiert das Netz Broadcast, dort auf jedem Rechner die IP des anderen eintragen.
+
+## Raum-Übergabe Wand ↔ Decke
+
+Effekte, die sichtbar von einer Fläche auf die andere wandern. Auslösen per Quick-Pad, MIDI (*Raum: …*) oder automatisch beim Drop:
+
+- **Wand → Decke:** Ein Balken schießt die Wand hoch und läuft über die Decke weiter, gerade oder als Fächer.
+- **Decke → Wand:** Ein Balken rast auf die Wand zu und schlägt dort mit Blitz, Druckwelle und Funken ein.
+- **Raum-Ping-Pong:** Ein Impuls pendelt im Takt zwischen Wand und hinterem Deckenende.
+
+**Einmessen vor Ort** (geht ohne Musik, an einem der beiden Rechner, die Werte gelten automatisch für beide):
+
+1. *Streifen zeigen* drücken und **Streifen von–bis** anpassen, bis die Markierung über der Wand sitzt. Die helle Seite gehört zur Wand,
+   sonst *Wand steht hinten* wählen.
+2. *Test: Decke → Wand* drücken und *alle 2 s wiederholen* anhaken. Am Regler **Timing** ziehen, bis Balken und Einschlag zusammenpassen:
+   Kommt die Decke zu früh, nach rechts, kommt sie zu spät, nach links.
+3. Mit *Test: Wand → Decke* gegenprüfen. Der Wert gilt für beide Richtungen.
+
+## GrandMA2 / Art-Net
+
+The Wall Control lässt sich wie ein Scheinwerfer mit 10 DMX-Kanälen steuern. Im Bereich *Art-Net / GrandMA2* **Art-Net empfangen**
+anhaken und Net, Subnet, Universum (jeweils ab 0 gezählt) und Startadresse wie am Pult einstellen. Der Monitor darunter zeigt alle Werte live.
+
+| Kanal | Funktion | Werte |
+|:---:|---|---|
+| 1 | Master-Dimmer | 0–255 = 0–100 % (wirkt zusätzlich zum Master-Regler der App) |
+| 2 | Farbe übernehmen | 0–127 aus · 128–255 an: Kanäle 3–5 ersetzen alle Farben |
+| 3 / 4 / 5 | Rot / Grün / Blau | 0–255 |
+| 6 | Flash | 0–50 aus · 51–101 White Strobe · 102–152 Color Strobe · 153–203 Beat-Flash · 204–255 Decken-Flash 1 |
+| 7 | Blackout | 0–127 aus · 128–255 schwarz |
+| 8 | Szene | 0–15 keine · 16–45 Szene 1 · 46–75 Szene 2 · 76–105 Szene 3 · 106–135 Szene 4 · 136–165 Szene 5 · 166–195 Szene 6 · 196–225 Szene 7 · 226–255 Szene 8 |
+| 9 | Auto-Switch | 0–50 App entscheidet · 51–152 an · 153–255 Pause |
+| 10 | Logo-Helligkeit | 0 = aus · 255 = 100 % |
+
+- **Dimmer und Logo-Helligkeit hochziehen:** Stehen Kanal 1 oder 10 am Pult auf 0, bleibt das Bild bzw. das Logo dunkel. Die App weist beim Dimmer darauf hin.
+- **Nichts wird gespeichert:** GrandMA-Werte liegen über denen der App. 3 Sekunden ohne Signal, und die App gilt wieder.
+  Einzige Ausnahme ist Kanal 8: Er ruft eine Szene ab wie ein Tastendruck, und die bleibt eingestellt.
+- **Kanal 6 und 8 ohne Fade** programmieren, sonst streift der Wert die Bereiche dazwischen.
+- **Am Pult** Art-Net für dieses Universum als **Broadcast** ausgeben. Läuft *GrandMA2 onPC* ohne MA-Hardware, vorher prüfen,
+  ob das Programm überhaupt DMX über das Netzwerk ausgibt.
+- **Eigenes Universum verwenden:** 24 Streifen × 640 RGB-LEDs belegen schon rund 90 Universen. Das Steuer-Universum darf nicht dazwischen liegen.
+- **Port 6454 und Resolume:** Es reicht, Art-Net auf **einem** Rechner zu empfangen. LAN-Sync gibt die Werte an alle weiter, egal ob er Master oder
+  Slave ist. Nutzt Resolume auf einem PC den Port, zeigt die App das an. Dann dort ausschalten und den anderen PC empfangen lassen.
+
 ## Bedienung & Tastenkürzel
 
 | Taste | Aktion |
@@ -322,8 +384,9 @@ Die Versionsnummer wird beim Release aus dem Tag übernommen. Die APK wird mit d
 
 ```
 main.js              Electron-Main-Prozess: Fenster, Einstellungen, Datenordner, IPC
+src/main/            Spout-Ausgabe, LAN-Sync, Art-Net-Empfang
 preload.js           sichere Bridge zwischen den Fenstern (window.bridge)
-src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js, ceiling*.js), Logo-Layer, Clips
+src/output/          Output: Audio-Analyse, Render-Loop, Presets (visuals*.js, ceiling*.js), Logo-Layer, Clips, Raum-Übergabe
 src/control/         Control-Oberfläche: UI, MIDI, Quick-Pads, Verlaufsgraph
 src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.js), Text-Logos,
                      bridge-web.js (Control-Oberfläche in der Android-App / Web-Remote)

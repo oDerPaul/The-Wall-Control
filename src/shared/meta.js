@@ -97,8 +97,83 @@
     },
   };
 
+  // ------------------------------------------------------------ Netzwerk: LAN-Sync und Art-Net (nur Desktop)
+  const int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
+  const ipList = (v) => String(v || '').split(/[\s,;]+/).filter((x) => /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split('.').every((n) => +n < 256));
+  const NET = {
+    LOST_MS: 3000,             // so lange ohne Daten → Signal gilt als verloren
+    ROLES: [['off', 'Aus'], ['master', 'Master (gibt vor)'], ['slave', 'Slave (folgt)']],
+    // DMX-Profil: 10 Kanäle ab der Startadresse
+    CHANNELS: [
+      ['Master-Dimmer', '0–255 = 0–100 %'],
+      ['Farbe übernehmen', 'ab 128 = an'],
+      ['Rot', '0–255'],
+      ['Grün', '0–255'],
+      ['Blau', '0–255'],
+      ['Flash', '0 Aus · 51 White Strobe · 102 Color Strobe · 153 Beat-Flash · 204 Decken-Flash 1'],
+      ['Blackout', 'ab 128 = schwarz'],
+      ['Szene', '0–15 keine · ab 16 je 30 Werte: Szene 1–8'],
+      ['Auto-Switch', '0–50 App entscheidet · 51–152 an · 153–255 Pause'],
+      ['Logo-Helligkeit', '0 = aus · 255 = 100 %'],
+    ],
+    FLASHES: ['', 'strobeWhite', 'strobeColor', 'beatFlash', 'shot'],
+    decode(c) {
+      const hex = (v) => (v & 255).toString(16).padStart(2, '0');
+      return {
+        dim: c[0] / 255,
+        color: c[1] > 127 ? '#' + hex(c[2]) + hex(c[3]) + hex(c[4]) : '',
+        fx: NET.FLASHES[Math.min(4, Math.floor(c[5] / 51))],
+        black: c[6] > 127,
+        scene: c[7] < 16 ? 0 : 1 + Math.floor((c[7] - 16) / 30),
+        auto: c[8] < 51 ? null : c[8] < 153,
+        logo: c[9] / 255,
+      };
+    },
+    cleanSync: (s) => ({
+      role: NET.ROLES.some(([r]) => r === s.role) ? s.role : 'off',
+      port: int(s.port, 1024, 65535, 6464),
+      target: ipList(s.target).slice(0, 8).join(', '),
+      colors: s.colors !== false, flashes: s.flashes !== false, genre: s.genre !== false, auto: !!s.auto, beat: !!s.beat,
+    }),
+    cleanArtnet: (a) => ({
+      on: !!a.on,
+      net: int(a.net, 0, 127, 0), subnet: int(a.subnet, 0, 15, 0), universe: int(a.universe, 0, 15, 0),
+      address: int(a.address, 1, 503, 1),
+      source: ipList(a.source)[0] || '',
+      forward: a.forward !== false,
+    }),
+  };
+
+  // ------------------------------------------------------------ Raum-Übergabe Wand ↔ Decke
+  const ROOM = {
+    TYPES: [['launch', 'Wand → Decke'], ['impact', 'Decke → Wand'], ['ping', 'Raum-Ping-Pong']],
+    PING_ROUNDS: 4,
+    // rev zählt Änderungen: Der Rechner mit dem höheren Stand gibt seine Einmessung an die anderen weiter
+    clean: (r) => ({
+      rev: int(r.rev, 0, 1e9, 0),
+      edge: r.edge === 'back' ? 'back' : 'front',            // an welchem Ende der Streifen die Wand steht
+      from: int(r.from, 1, 64, 1), to: int(r.to, 1, 64, 12),
+      spread: r.spread === 'fan' ? 'fan' : 'straight',
+      offset: int(r.offset, -100, 200, 0),                   // ms, die die Decke später (+) oder früher (−) kommt
+      speed: num(r.speed, 0, 1, 0.5), width: num(r.width, 0, 1, 0.35), power: num(r.power, 0, 1, 0.8),
+      drop: ['launch', 'impact', 'ping', 'random'].includes(r.drop) ? r.drop : '',
+      shots: r.shots !== false,
+    }),
+    // Zeitplan in ms ab dem Auslösen. Der Versatz verschiebt immer die Decke gegenüber der Wand, weil er den
+    // Laufzeitunterschied der beiden Signalwege ausgleicht – so passt ein Wert für beide Richtungen.
+    plan(type, speed, offset, bpm) {
+      const ceil = CEILING.beamTime(speed) * 1000, wall = Math.max(120, ceil * 0.4), beat = 60000 / (bpm > 0 ? num(bpm, 60, 220, 128) : 128);
+      const later = Math.max(0, offset), early = Math.max(0, -offset);
+      if (type === 'launch') return { ceil, wall, beat, wallAt: 0, ceilAt: Math.max(0, wall + offset) };
+      if (type === 'impact') return { ceil, wall, beat, wallAt: ceil + early, ceilAt: later };
+      return { ceil: beat, wall, beat, wallAt: early, ceilAt: later };
+    },
+  };
+
   const META = {
     CLIPS,
+    NET,
+    ROOM,
     CEILING,
     PRESETS: [
       { id: 'eq',         name: 'Balken-Equalizer' },

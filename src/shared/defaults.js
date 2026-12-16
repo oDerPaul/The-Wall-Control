@@ -81,7 +81,7 @@ const DEFAULTS = {
     pad: {          // Touch-Quick-Pad-Sidebar
       open: true,
       width: 380,
-      blocks: { flashes: true, clips: true, latch: true, colors: true, scenes: true, presets: true },
+      blocks: { flashes: true, clips: true, room: true, latch: true, colors: true, scenes: true, presets: true },
     },
     collapsed: {},  // eingeklappte Bereiche im Control-Fenster: { [bereich]: true }
   },
@@ -145,6 +145,10 @@ const DEFAULTS = {
     input: 'all',     // 'all' oder Geräte-ID
     mappings: [],     // [{ id, action, arg, trigger: { kind:'note'|'cc', ch, num } }]
   },
+  // Netzwerk (nur Desktop). Werte von Master oder GrandMA liegen über diesen Einstellungen und werden nie gespeichert.
+  sync: META.NET.cleanSync({}),       // LAN-Sync: role 'off' | 'master' | 'slave'
+  artnet: META.NET.cleanArtnet({}),   // Art-Net-Empfang (GrandMA2)
+  room: META.ROOM.clean({}),          // Raum-Übergabe Wand ↔ Decke, gilt für beide Rechner
   scenes: Array.from({ length: META.SCENE_SLOTS }, () => null),
   master: {
     brightness: 0.85,       // Gesamtausgabe
