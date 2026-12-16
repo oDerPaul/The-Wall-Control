@@ -257,6 +257,7 @@ die Energie. Logo, Clips und Flashes bleiben voll sichtbar. Doppelklick öffnet 
 ## Mehrere Rechner: LAN-Sync
 
 Verbindet z. B. den PC der LED-Wand mit dem PC der LED-Decke. Nötig ist nur ein gemeinsames lokales Netz, kein Internet.
+**Windows und Linux lassen sich mischen**, z. B. Wand-PC mit Linux und Decken-PC mit Windows.
 
 1. Auf allen Rechnern dieselbe Version von The Wall Control starten und *LAN-Sync* öffnen.
 2. Einen Rechner auf **Master** stellen, die anderen auf **Slave**. Der Port (6464) muss überall gleich sein.
@@ -280,6 +281,9 @@ Ohne Router vergibt niemand Adressen, und Windows behandelt das Netz als *öffen
    Die Regel gilt nur für Geräte im selben Netz und bleibt auch nach App-Updates gültig. Rückgängig: `Remove-NetFirewallRule -DisplayName 'The Wall Control'`.
 3. **Geht es trotzdem nicht?** Wurde die Firewall-Abfrage früher abgelehnt, gibt es eine Sperr-Regel, und die hat Vorrang. Unter
    *Windows Defender Firewall → Erweiterte Einstellungen → Eingehende Regeln* blockierte Einträge zu The Wall Control löschen.
+
+**Linux:** Viele Distributionen blockieren nichts. Ist `ufw` aktiv, einmal freigeben: `sudo ufw allow 6464/udp` und für Art-Net `sudo ufw allow 6454/udp`.
+Mit `firewalld` (Fedora): `sudo firewall-cmd --permanent --add-port=6464/udp --add-port=6454/udp && sudo firewall-cmd --reload`.
 
 | Port (UDP) | wofür |
 |---|---|
@@ -419,7 +423,7 @@ danach `cd android && ./gradlew assembleDebug` oder den Ordner `android/` in And
 | Tag `vX.Y.Z` pushen | Windows-EXE, Linux-AppImages und signierte APK als GitHub-Release `vX.Y.Z` |
 
 ```bash
-git tag v2.0.1 && git push origin v2.0.1
+git tag v2.1.0 && git push origin v2.1.0
 ```
 
 Die Versionsnummer wird beim Release aus dem Tag übernommen. Die APK wird mit dem Keystore aus den Repository-Secrets
@@ -440,7 +444,8 @@ src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.
                      bridge-web.js (Control-Oberfläche in der Android-App / Web-Remote)
 src/tv/              Android/TV: Vollbild-Output + Overlay (tv.js), Einstellungs-Hub (hub.js)
 android/             Capacitor-Projekt inkl. Web-Remote-Server (WallRemotePlugin.java)
-scripts/             build-web.js (www/ für Capacitor), android-icons.js, verify-apk.sh (Prüfung der APK)
+scripts/             build-web.js (www/ für Capacitor), android-icons.js, verify-apk.sh (Prüfung der APK),
+                     portable-launcher.js (Start der portablen EXE), test-lansync.js
 build/               App-Icon
 .github/workflows/   Build & Release für alle Plattformen
 ```

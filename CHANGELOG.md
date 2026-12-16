@@ -3,6 +3,13 @@
 Alle nennenswerten Änderungen an **The Wall Control**. Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.0.1] – 2026-12-16
+
+### Behoben
+- **Windows:** Wurde die portable EXE ein zweites Mal gestartet, während die App schon lief, löschte der zweite Start Dateien der laufenden App.
+  Danach ließ sich z. B. Spout nicht mehr einschalten („Spout-Modul konnte nicht geladen werden“). Ein zweiter Start holt jetzt nur noch
+  das Control-Fenster nach vorn.
+
 ## [2.0.0] – 2026-12-16
 
 Von der einzelnen LED-Wand zum ganzen Raum: native Spout-Ausgabe, LED-Decken-Modus, mehrere Rechner im Verbund und Steuerung vom Lichtpult.
@@ -122,6 +129,7 @@ Erste öffentliche Version als portable Windows-EXE.
 - MIDI-Learn, Touch-Quick-Pads, Szenen, Video-Clips, Live-Verlaufsgraph.
 - Portabler Datenordner `The-Wall-Control-Data` neben der EXE.
 
+[2.0.1]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v2.0.1
 [2.0.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v2.0.0
 [1.1.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.1.0
 [1.0.1]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.0.1
