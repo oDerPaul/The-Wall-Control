@@ -17,5 +17,8 @@ contextBridge.exposeInMainWorld('bridge', {
   appInfo: () => ipcRenderer.invoke('app:info'),
   openUrl: (url) => ipcRenderer.send('openUrl', url),
   getDisplays: () => ipcRenderer.invoke('displays:get'),
+  spoutInfo: () => ipcRenderer.invoke('spout:get'),
+  onSpoutInfo: (fn) => ipcRenderer.on('spout:info', (_e, d) => fn(d)),
+  onSpoutPreview: (fn) => ipcRenderer.on('spout:preview', (_e, f) => fn(f)),
   win: (action, arg) => ipcRenderer.send('win', action, arg),
 });

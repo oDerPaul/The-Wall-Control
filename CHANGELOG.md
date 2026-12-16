@@ -3,6 +3,16 @@
 Alle nennenswerten Änderungen an **The Wall Control**. Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht] – 2.0
+
+### Neu – Windows
+- **Native Spout-Ausgabe** für Resolume Arena (*Quellen → SPOUT SERVERS*): mit 60 FPS direkt über die GPU, ohne Window Capture oder OBS.
+  Sender-Name und Auflösung sind im laufenden Betrieb änderbar, das Control-Fenster zeigt Status und Live-Vorschau.
+  Schlägt der Start fehl, läuft automatisch das normale Output-Fenster weiter.
+
+### Behoben
+- Das Control-Fenster nannte einen falschen Namen für das Output-Fenster.
+
 ## [1.1.0] – 2026-12-05
 
 Neue Plattformen: **Linux** und **Android / Android TV / Fire TV**. Die Windows-Version funktioniert unverändert.

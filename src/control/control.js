@@ -6,6 +6,7 @@
   // Plattform: win32 / linux (Electron) · android (TV-App) · remote (Browser im WLAN)
   const PLATFORM = bridge.platform || 'win32';
   const IS_WEB = PLATFORM === 'android' || PLATFORM === 'remote';
+  document.documentElement.classList.toggle('no-spout', PLATFORM !== 'win32');   // .win-only wird ausgeblendet
   document.documentElement.classList.toggle('web', IS_WEB);   // .electron-only wird ausgeblendet
   const S = await bridge.getSettings();
   const $ = (id) => document.getElementById(id);
@@ -82,6 +83,7 @@
       $('blackout').classList.toggle('on', !!S.master.blackout);
       if (S.master.blackout) { releaseAll(true, true); bridge.cmd('momReset'); }   // Blackout = Not-Aus für alle Flashes
     }
+    if (path.startsWith('output')) renderSpout();
     if (path.startsWith('auto.') || path.startsWith('logo.auto')) updateVisibility();
     if (path.startsWith('audio.genre')) renderGenres();
     if (path.startsWith('scenes')) renderScenes();
@@ -1056,6 +1058,45 @@
   $('outCenter').onclick = () => bridge.win('center');
   $('outDisplay').onclick = () => bridge.win('display', +$('displays').value);
 
+  // ------------------------------------------------------------ Spout-Ausgabe (nur Windows)
+  let spout = { supported: false, active: false };
+  function renderSpout() {
+    const C = S.output.spout;
+    document.documentElement.classList.toggle('spout-on', !!spout.active);
+    for (const [id, v] of [['spoutName', C.name], ['spoutW', C.width], ['spoutH', C.height]]) {
+      if (document.activeElement !== $(id)) $(id).value = v;
+    }
+    $('spoutPreview').style.display = C.preview ? '' : 'none';
+    const el = $('spoutState');
+    el.className = 'hint' + (spout.error ? ' err' : spout.active ? ' ok' : '');
+    el.textContent = spout.error
+      ? (spout.active ? spout.error + ' – neuer Versuch läuft …' : spout.error + ' – es läuft das normale Output-Fenster.')
+      : spout.active
+        ? (spout.width ? `● Sendet „${spout.name}“ · ${spout.width}×${spout.height} · ${spout.fps} FPS` : 'Spout startet …')
+        : 'Aus – das Bild läuft im normalen Output-Fenster.';
+  }
+  async function initSpout() {
+    if (PLATFORM !== 'win32') return;
+    $('spoutName').addEventListener('change', (e) => { set('output.spout.name', e.target.value.trim() || 'The Wall Control'); e.target.value = S.output.spout.name; });
+    const size = (v) => Math.min(7680, Math.max(16, Math.round(+v) || 16));
+    $('spoutW').addEventListener('change', (e) => { e.target.value = size(e.target.value); set('output.spout.width', +e.target.value); });
+    $('spoutH').addEventListener('change', (e) => { e.target.value = size(e.target.value); set('output.spout.height', +e.target.value); });
+    $('spoutSize').addEventListener('change', (e) => {
+      const [w, h] = e.target.value.split('×').map(Number);
+      e.target.value = '';
+      if (w && h) { set('output.spout.width', w); set('output.spout.height', h); }
+    });
+    bridge.onSpoutInfo((d) => { spout = d; renderSpout(); });
+    const cv = $('spoutPreview'), cx = cv.getContext('2d');
+    bridge.onSpoutPreview((f) => {
+      if (!cv.offsetParent) return;      // Bereich eingeklappt
+      if (cv.width !== f.width || cv.height !== f.height) { cv.width = f.width; cv.height = f.height; }
+      cx.putImageData(new ImageData(new Uint8ClampedArray(f.data.buffer, f.data.byteOffset, f.data.byteLength), f.width, f.height), 0, 0);
+    });
+    spout = await bridge.spoutInfo();
+    renderSpout();
+  }
+
   async function renderDisplays() {
     const ds = await bridge.getDisplays();
     const sel = $('displays');
@@ -1570,6 +1611,7 @@
   renderPad();
   renderDevices();
   renderDisplays();
+  initSpout();
   renderMidiMaps();
   renderMidiInputs();
   updateVisibility();

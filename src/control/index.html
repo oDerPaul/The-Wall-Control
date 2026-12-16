@@ -30,7 +30,7 @@
   <dialog id="about" class="about">
     <h2>The Wall Control</h2>
     <p id="aboutVer" class="hint"></p>
-    <p>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände – Window Capture für Resolume Arena.</p>
+    <p>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände – mit direkter Spout-Ausgabe für Resolume Arena (Windows).</p>
     <p>
       <a href="#" data-url="https://github.com/oDerPaul">github.com/oDerPaul</a><br>
       <a href="#" data-url="https://d3rp4ul.it">d3rp4ul.it</a>
@@ -234,23 +234,42 @@
 
     <!-- ================= OUTPUT ================= -->
     <section class="card" data-sec="output">
-      <h2 id="outTitle">Output-Fenster „LED-Wall Output“</h2>
-      <div class="row wrap electron-only">
+      <h2 id="outTitle">Output</h2>
+      <div class="spout-box win-only">
+        <label class="chk big"><input type="checkbox" data-path="output.spout.enabled"> Spout-Output aktivieren</label>
+        <div class="row"><span class="lbl">Sender-Name</span><input type="text" id="spoutName" class="grow" maxlength="64" spellcheck="false" placeholder="The Wall Control"></div>
+        <div class="row">
+          <span class="lbl">Auflösung</span>
+          <input type="number" id="spoutW" min="16" max="7680"> ×
+          <input type="number" id="spoutH" min="16" max="7680">
+          <select id="spoutSize" class="grow" title="Schnellwahl">
+            <option value="">Schnellwahl …</option>
+            <option>640×360</option><option>1280×720</option><option>1920×1080</option><option>1024×1024</option>
+          </select>
+        </div>
+        <div id="spoutState" class="hint"></div>
+        <div class="spout-live">
+          <label class="chk"><input type="checkbox" data-path="output.spout.preview"> Vorschau anzeigen</label>
+          <canvas id="spoutPreview" width="480" height="270"></canvas>
+        </div>
+      </div>
+      <h2 class="sub window-mode" id="outWinTitle">Output-Fenster „The Wall Output“</h2>
+      <div class="row wrap electron-only window-mode">
         <button data-size="640x360">640×360</button>
         <button data-size="1280x720">1280×720</button>
         <button data-size="1920x1080">1920×1080</button>
         <button data-size="1024x1024">1:1</button>
       </div>
-      <div class="row electron-only">
+      <div class="row electron-only window-mode">
         <input type="number" id="outW" min="64" max="7680" value="1280"> ×
         <input type="number" id="outH" min="36" max="4320" value="720">
         <button id="outApply">Größe setzen</button>
       </div>
-      <div class="row electron-only">
+      <div class="row electron-only window-mode">
         <select id="displays" class="grow"></select>
         <button id="outDisplay" title="Output randlos auf diesen Monitor legen">Vollbild auf Monitor</button>
       </div>
-      <div class="row electron-only">
+      <div class="row electron-only window-mode">
         <button id="outShow">Output zeigen / neu öffnen</button>
         <button id="outCenter">Zentrieren</button>
       </div>
@@ -266,11 +285,11 @@
           <option value="60">FPS-Limit: 60</option>
           <option value="0">FPS-Limit: aus (Monitor-Rate)</option>
         </select>
-        <label class="chk electron-only"><input type="checkbox" data-path="output.alwaysOnTop"> Immer im Vordergrund</label>
+        <label class="chk electron-only window-mode"><input type="checkbox" data-path="output.alwaysOnTop"> Immer im Vordergrund</label>
       </div>
       <div class="hint electron-only">
-        Resolume: <b>Sources → Window Capture → „LED-Wall Output“</b>.<br>
-        Das Output-Fenster ist rahmenlos – mit der Maus ziehen zum Verschieben.<br>
+        <span class="win-only">Resolume: Spout aktivieren, dann <b>Quellen → SPOUT SERVERS</b> → Sender-Name auf einen Clip-Slot ziehen.<br></span>
+        <span class="window-mode">Das Output-Fenster ist rahmenlos – mit der Maus ziehen zum Verschieben.<br></span>
         Tasten: <kbd>1</kbd>–<kbd>9</kbd> Preset · <kbd>←</kbd>/<kbd>→</kbd> Wechsel · <kbd>Leertaste</kbd> Tap · <kbd>B</kbd> Blackout · <kbd>A</kbd> Auto
       </div>
     </section>

@@ -141,6 +141,8 @@ const DEFAULTS = {
     fpsCap: 60,
     alwaysOnTop: false,
     bounds: null,   // { x, y, width, height }
+    // Native Spout-Ausgabe für Resolume (nur Windows): ersetzt das sichtbare Output-Fenster
+    spout: { enabled: false, name: 'The Wall Control', width: 1920, height: 1080, preview: true },
   },
 };
 

@@ -9,6 +9,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const META = require('./src/shared/meta.js');
 const DEFAULTS = require('./src/shared/defaults.js');
+const Spout = require('./src/main/spout.js');
 
 // Output muss auch weiterlaufen, wenn es verdeckt / im Hintergrund ist (Resolume Window Capture!)
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -51,6 +52,9 @@ const APP_ICON = path.join(__dirname, 'build', 'icon.png');
 let settings;
 let controlWin = null;
 let outputWin = null;
+let spout = null;         // laufende Spout-Ausgabe (dann rendert das Output-Fenster unsichtbar)
+let spoutError = '';      // Grund, warum Spout trotz Schalter nicht läuft
+let spoutReloads = 0;
 let saveTimer = null;
 let boundsTimer = null;
 
@@ -135,6 +139,10 @@ function loadSettings() {
     .map((v) => ({ path: v.path, name: v.name || path.basename(v.path), url: pathToFileURL(v.path).href, on: v.on !== false }));
   if (!isObj(s.visual.presetCfg)) s.visual.presetCfg = {};
   s.master.blackout = false; // nie im Blackout starten
+  if (!isObj(s.output.spout)) s.output.spout = clone(DEFAULTS.output.spout);
+  s.output.spout.name = Spout.cleanName(s.output.spout.name);
+  s.output.spout.width = Spout.cleanSize(s.output.spout.width, DEFAULTS.output.spout.width);
+  s.output.spout.height = Spout.cleanSize(s.output.spout.height, DEFAULTS.output.spout.height);
   return s;
 }
 
@@ -187,7 +195,86 @@ function setPath(obj, p, value) {
 }
 
 // ---------------------------------------------------------------- Fenster
+// Spout aktiv (nur Windows) → unsichtbares Offscreen-Fenster mit Spout-Sender, sonst das sichtbare Output-Fenster.
 function createOutput() {
+  if (Spout.supported && settings.output.spout.enabled && !spoutError) {
+    if (Spout.load()) { createSpoutOutput(); return; }
+    spoutError = Spout.loadError();
+  }
+  createWindowOutput();
+}
+
+function createSpoutOutput() {
+  const cfg = settings.output.spout;
+  const win = new BrowserWindow({
+    title: OUTPUT_TITLE,
+    show: false,
+    frame: false,
+    useContentSize: true,
+    enableLargerThanScreen: true,
+    width: cfg.width,
+    height: cfg.height,
+    backgroundColor: '#000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: false,
+      backgroundThrottling: false,
+      offscreen: { useSharedTexture: true, deviceScaleFactor: 1 },   // 1:1 – unabhängig von der Windows-Skalierung
+    },
+  });
+  outputWin = win;
+  win.setContentSize(cfg.width, cfg.height);   // sonst begrenzt Windows die Höhe auf den Arbeitsbereich
+  spout = Spout.attach(win, cfg, {
+    info: (d) => { if (outputWin === win) sendTo(controlWin, 'spout:info', { supported: true, ...d }); },
+    preview: (f) => { if (outputWin === win) sendTo(controlWin, 'spout:preview', f); },
+    fail: (text) => {
+      if (outputWin !== win) return;
+      console.error('Spout:', text);
+      spoutError = text;
+      rebuildOutput();
+    },
+  });
+  win.on('closed', () => { if (outputWin === win) { outputWin = null; spout = null; } });
+  // Unsichtbares Fenster: ein Absturz fiele sonst erst auf der Wand auf → selbst neu laden
+  win.webContents.on('render-process-gone', () => {
+    if (outputWin !== win || spoutReloads >= 5) return;
+    spoutReloads++;
+    setTimeout(() => { if (outputWin === win && !win.isDestroyed()) win.webContents.reload(); }, 500);
+    setTimeout(() => { spoutReloads = 0; }, 60000);
+  });
+  pipeConsole(win, 'output');
+  win.loadFile(path.join(__dirname, 'src/output/index.html'));
+}
+
+// Output in der aktuell gewählten Betriebsart neu aufbauen (Fenster ↔ Spout)
+function rebuildOutput() {
+  clearTimeout(boundsTimer);
+  const old = outputWin;
+  if (spout) spout.stop();
+  spout = null;
+  outputWin = null;
+  if (old && !old.isDestroyed()) old.destroy();
+  createOutput();
+  sendTo(controlWin, 'spout:info', spoutInfo());
+}
+
+const spoutInfo = () => ({ supported: Spout.supported, active: !!spout, name: settings.output.spout.name, fps: 0, width: 0, height: 0, error: spoutError });
+
+function applySpoutSetting(p) {
+  const cfg = settings.output.spout;
+  if (p === 'output.spout.enabled') {
+    spoutError = '';
+    spoutReloads = 0;
+    if (!!cfg.enabled !== !!spout) rebuildOutput();
+    else sendTo(controlWin, 'spout:info', spoutInfo());
+  } else if (!spout) return;
+  else if (p === 'output.spout.name') spout.rename(cfg.name);
+  else if (p === 'output.spout.preview') spout.setPreview(cfg.preview);
+  else if (p === 'output.spout.width' || p === 'output.spout.height') outputWin.setContentSize(cfg.width, cfg.height);
+}
+
+function createWindowOutput() {
   const b = settings.output.bounds;
   const valid = b && screen.getAllDisplays().some((d) => {
     const r = d.bounds;
@@ -224,7 +311,8 @@ function createOutput() {
   };
   outputWin.on('move', storeBounds);
   outputWin.on('resize', storeBounds);
-  outputWin.on('closed', () => { outputWin = null; });
+  const win = outputWin;
+  outputWin.on('closed', () => { if (outputWin === win) outputWin = null; });   // beim Umschalten auf Spout existiert schon das neue
   pipeConsole(outputWin, 'output');
 }
 
@@ -274,8 +362,11 @@ function setupIpc() {
   ipcMain.handle('settings:get', () => settings);
 
   ipcMain.on('settings:set', (e, p, value) => {
+    if (p === 'output.spout.name') value = Spout.cleanName(value);
+    else if (p === 'output.spout.width' || p === 'output.spout.height') value = Spout.cleanSize(value, 1080);
     setPath(settings, p, value);
     saveSoon();
+    if (p.startsWith('output.spout.') && Spout.supported) applySpoutSetting(p);
     if (p === 'output.alwaysOnTop' && outputWin) outputWin.setAlwaysOnTop(!!value, 'screen-saver');
     for (const w of [outputWin, controlWin]) {
       if (w && !w.isDestroyed() && w.webContents !== e.sender) w.webContents.send('settings:changed', p, value);
@@ -311,6 +402,8 @@ function setupIpc() {
     return r.filePaths.map((p) => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href, on: true }));
   });
 
+  ipcMain.handle('spout:get', spoutInfo);
+
   ipcMain.handle('displays:get', () =>
     screen.getAllDisplays().map((d, i) => ({
       index: i,
@@ -329,6 +422,7 @@ function setupIpc() {
       if (controlWin) controlWin.setFullScreen(!controlWin.isFullScreen());
       return;
     }
+    if (spout) return;   // Offscreen-Ausgabe hat kein sichtbares Fenster
     if (action === 'show') {
       if (!outputWin) createOutput();
       outputWin.show();

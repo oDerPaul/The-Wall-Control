@@ -19,8 +19,8 @@
 grobe, kontraststarke Visuals in reinen, voll gesättigten Farben auf tiefschwarzem Grund. Das ist genau das, was auf grob
 aufgelösten RGB-LED-Wänden gut aussieht.
 
-- **Windows / Linux:** Das Bild läuft in einem rahmenlosen Output-Fenster, das z. B. Resolume Arena per **Window Capture** abgreift
-  oder das direkt auf einem Zweitmonitor / Beamer läuft. Bedient wird im separaten Control-Fenster per Maus, Touchscreen, Tastatur oder MIDI.
+- **Windows / Linux:** Das Bild läuft in einem rahmenlosen Output-Fenster auf Zweitmonitor oder Beamer.
+  Unter Windows geht es auf Wunsch per **Spout** direkt an Resolume Arena. Bedient wird im separaten Control-Fenster per Maus, Touchscreen, Tastatur oder MIDI.
 - **Android, Android TV, Fire TV:** Die App läuft direkt im **Vollbild** auf Fernseher, TV-Box oder Tablet. Gesteuert wird per Fernbedienung,
   Touch oder per **Web-Remote** vom Handy im selben WLAN.
 
@@ -99,7 +99,7 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 | Mikrofon / Audio-Interface | ✅ | ✅ | ✅ (auch USB-Audio) |
 | Test-Beat / Tap-Tempo | ✅ | ✅ | ✅ (automatisch ohne Mikrofon) |
 | MIDI-Controller | ✅ | ✅ | –* |
-| Resolume Window Capture | ✅ | – (Resolume gibt es nicht für Linux) | – |
+| Direkte Spout-Ausgabe für Resolume | ✅ | – (Resolume gibt es nicht für Linux) | – |
 | Video-Clips | ✅ | ✅ | – |
 | Fernbedienung (D-Pad) | – | – | ✅ |
 | Web-Remote im WLAN | – | – | ✅ |
@@ -179,13 +179,20 @@ Ein versehentliches „Zurück“ beendet die App nicht – damit die Show nicht
   Ohne Mikrofon (typisch bei Fire TV) schaltet die App automatisch den **Test-Beat 128 BPM** ein; das Tempo passt du per Tap an.
 - **Logos:** Bild-Logos über *Volle Steuerung* oder die Web-Remote laden. Sie werden auf max. 512 px verkleinert und im App-Speicher abgelegt.
 - **Schwache TV-Box?** Menü → *Qualität* → *Sparsam* (geringere Render-Auflösung, 30 FPS).
-- **Nicht auf Android:** System-Sound-Loopback, Video-Clips, Output-Fenstersteuerung / Resolume Window Capture.
+- **Nicht auf Android:** System-Sound-Loopback, Video-Clips, Output-Fenstersteuerung / Spout-Ausgabe.
 
-## Einbindung in Resolume Arena (Window Capture)
+## Einbindung in Resolume Arena (Spout, nur Windows)
 
-1. The Wall Control starten. Das Output-Fenster kannst du auf einen Zweitmonitor legen oder hinter Resolume lassen, denn es rendert auch verdeckt weiter.
-2. In Resolume: **Sources → Window Capture → „The Wall Output“** auf einen Clip-Slot ziehen.
-3. Die Fenstergröße des Outputs bestimmt die Capture-Auflösung. Unter *Output-Fenster* kannst du eine feste Größe wählen, zum Beispiel passend zur Wand.
+Das Bild geht direkt über die Grafikkarte an Resolume, ohne OBS oder ein anderes Zusatzprogramm.
+
+1. Im Control-Fenster unter *Output* **„Spout-Output aktivieren“** einschalten. Das sichtbare Output-Fenster verschwindet,
+   stattdessen zeigt das Control-Fenster eine Vorschau.
+2. In Resolume: **Quellen → SPOUT SERVERS → „The Wall Control“** auf einen Clip-Slot ziehen.
+3. **Sender-Name** (z. B. `TWC-Wand` oder `TWC-Decke`) und **Auflösung** lassen sich im laufenden Betrieb ändern.
+   Nach einer Namensänderung muss die Quelle in Resolume neu gewählt werden.
+
+   Beide Programme müssen auf derselben Grafikkarte laufen (bei Laptops mit zwei GPUs in den Windows-Grafikeinstellungen festlegen).
+   Lässt sich Spout nicht starten, nennt das Control-Fenster den Grund, und die App nutzt wieder das normale Output-Fenster.
 4. Tipp: Die **interne Render-Auflösung** grob auf die Pixelzahl der LED-Wand setzen. Mit „Pixel-Look“ siehst du dann exakt das Wandraster,
    und Resolume behält mehr GPU-Leistung.
 
