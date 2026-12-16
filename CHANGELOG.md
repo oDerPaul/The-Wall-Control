@@ -26,6 +26,13 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - **Art-Net / GrandMA2:** 10-Kanal-Profil (Dimmer, RGB, Flashes, Blackout, Szenen, Auto-Switch, Logo) mit Live-Monitor.
   Ein Rechner empfängt und gibt die Werte per LAN-Sync weiter. Belegt ein anderes Programm den Port 6454, nennt die App es beim Namen.
 
+### Neu – Bedienoberfläche
+- **Bereiche frei anordnen:** per Maus oder Touch verschieben, auf volle Breite ziehen, in der Höhe anpassen, sperren, zurücksetzen.
+- **Zoom 75–125 %** und drei **Farbdesigns:** Blau / Lila, Matrix, Grau / Schwarz.
+- **Statusleiste** mit CPU-Auslastung des Rechners (grün/gelb/rot) und Uhrzeit, beides abschaltbar.
+- **Kompakter:** Presets, Paletten, Genres, Szenen und Decken-Flashes als mehrspaltige Raster, Spalten ohne Lücken. Lange Bereiche sind aufgeteilt
+  (z. B. *Look & Übergang*, *Farbpalette*, *Raum-Übergabe*).
+
 ### Neu – Logos
 - **Animierte Logos** (GIF, WebP, APNG) mit allen Logo-Funktionen: Chroma-Key, Invertieren, Effekte, Gruppen, Auto-Wechsel.
 

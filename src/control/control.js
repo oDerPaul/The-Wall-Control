@@ -113,7 +113,7 @@
     if (path.startsWith('customColors')) renderColorSets();
     // Quick-Pad-Sidebar
     if (path.startsWith('scenes') || path.startsWith('customColors.sets') || path === 'customColors' || path === 'visual.favorites'
-      || path === 'visual' || path.startsWith('ui')) renderPad();
+      || path === 'visual' || /^ui(\.pad|$)/.test(path)) renderPad();
     if (path === 'palette' || path === 'visual.preset' || path === 'logo.selected') updatePadActive();
   }
 
@@ -182,7 +182,7 @@
       const sel = document.createElement('button');
       sel.className = 'sel' + (active === i ? ' active' : '');
       const own = cfgAll()[p.id] && Object.keys(cfgAll()[p.id]).length;
-      sel.innerHTML = `<b>${i + 1}</b>${esc(p.name)}${own ? '<i class="own" title="Eigene Preset-Einstellungen">●</i>' : ''}`;
+      sel.innerHTML = `<b>${i + 1}</b><span>${esc(p.name)}</span>${own ? '<i class="own" title="Eigene Preset-Einstellungen">●</i>' : ''}`;
       sel.title = p.name;
       sel.onclick = () => pickPreset(i);
       row.append(fav, sel);
@@ -415,6 +415,7 @@
     renderPresetCfg();
     renderPad();
     renderSpout();
+    Layout.refresh();
   }
   function renderCeilingInfo() {
     const z = CEILING.size(S.ceiling);
@@ -508,7 +509,8 @@
         sw = on.length ? on.slice(0, 5).map((c) => `<i style="background:${c.hex}"></i>`).join('') : '<i style="background:#333"></i>';
       } else if (p.colors) sw = p.colors.map((c) => `<i style="background:${c}"></i>`).join('');
       else sw = '<i class="cycle"></i>';
-      b.innerHTML = `<span class="sw">${sw}</span>${esc(p.name)}`;
+      b.innerHTML = `<span class="sw">${sw}</span><span class="nm">${esc(p.name)}</span>`;
+      b.title = p.name;
       b.onclick = () => set('palette', p.id);
       if (p.id !== 'cycle') {
         const on = !!(S.paletteAuto && S.paletteAuto[p.id]);
@@ -1230,7 +1232,7 @@
     else return; // Clock, Aftertouch, … ignorieren
 
     const led = $('midiLed');
-    led.style.background = '#00e5ff'; led.style.color = '#000';
+    led.style.background = 'var(--acc)'; led.style.color = '#000';
     clearTimeout(ledTimer);
     ledTimer = setTimeout(() => { led.style.background = ''; led.style.color = ''; }, 80);
     $('midiLast').textContent = `${inp.name}: ${kind === 'note' ? `Note ${trigLabel({ kind, num: d1, ch })} ${on ? 'an' : 'aus'} (Vel ${d2})` : `CC ${d1} = ${d2} · Ch${ch}`}`;
@@ -1539,7 +1541,7 @@
   });
   function flashTap() {
     const b = document.querySelector('.tap');
-    b.style.background = '#00e5ff'; b.style.color = '#000';
+    b.style.background = 'var(--acc)'; b.style.color = '#000';
     setTimeout(() => { b.style.background = ''; b.style.color = ''; }, 90);
   }
 
@@ -1963,14 +1965,28 @@
       if (!h) return;
       h.classList.add('acc');
       h.title = 'Klick = ein-/ausklappen';
-      const apply = () => sec.classList.toggle('collapsed', !!(S.ui.collapsed && S.ui.collapsed[key]));
-      apply();
       h.addEventListener('click', () => {
         set('ui.collapsed', { ...(S.ui.collapsed || {}), [key]: !(S.ui.collapsed && S.ui.collapsed[key]) });
-        apply();
+        showCollapsed();
       });
     });
+    showCollapsed();
   }
+  function showCollapsed() {
+    document.querySelectorAll('section.card[data-sec]').forEach((sec) => sec.classList.toggle('collapsed', !!(S.ui.collapsed && S.ui.collapsed[sec.dataset.sec])));
+  }
+  // Ansicht und Anordnung: in Electron in den Einstellungen, im Browser je Gerät (Handy ≠ TV-Box)
+  const uiStore = {
+    get(k) {
+      if (!IS_WEB) return S.ui[k];
+      try { return JSON.parse(localStorage.getItem('twc.' + k)); } catch (_) { return null; }
+    },
+    set(k, v) {
+      if (!IS_WEB) { setQuiet('ui.' + k, v); return; }
+      try { localStorage.setItem('twc.' + k, JSON.stringify(v)); } catch (_) { /* Speicher gesperrt: gilt bis zum Schließen */ }
+    },
+    foldAll(keys, on) { set('ui.collapsed', on ? Object.fromEntries(keys.map((k) => [k, true])) : {}); showCollapsed(); },
+  };
 
   // ------------------------------------------------------------ Live-Verlaufsgraph (Header)
   const GRAPH_SEC = 15;
@@ -2038,7 +2054,7 @@
   // ------------------------------------------------------------ Init
   if (IS_WEB) $('outTitle').textContent = 'Output / Performance';
   initAccordions();
-  ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings', 'ceiling', 'sync', 'artnet', 'room'].forEach(refresh);
+  ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings', 'ceiling', 'sync', 'artnet', 'room', 'colorCycleBeats', 'videos', 'output'].forEach(refresh);
   renderGenres();
   renderPresets();
   renderPalettes();
@@ -2059,5 +2075,7 @@
   renderMidiInputs();
   updateVisibility();
   initMidi();
+  Layout.init(uiStore);
+  if (bridge.onSys) bridge.onSys((d) => Layout.cpu(d));
   bridge.cmd('devices');
 })();

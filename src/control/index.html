@@ -8,27 +8,52 @@
 </head>
 <body>
   <header>
-    <div class="brand">THE WALL <span>CONTROL</span></div>
-    <div class="stat"><label>Preset</label><b id="stPreset">–</b></div>
-    <div class="stat"><label>Genre</label><b id="stGenre">–</b></div>
-    <div class="stat num"><label>BPM</label><b id="stBpm">–</b></div>
-    <div class="stat num"><label>FPS</label><b id="stFps">–</b></div>
-    <div class="stat num opt"><label>Render</label><b id="stRes">–</b></div>
-    <div class="stat wide"><label>Audio</label><b id="stAudio">–</b></div>
-    <div class="swatches" id="stColors"></div>
-    <canvas id="graph" class="graph" width="300" height="46" title="Verlauf der letzten 15 s: Bass (rot) · Mitten (gelb) · Höhen (cyan) · Striche = Kicks · grau hinterlegt = Break"></canvas>
-    <div class="master-quick">
+    <div class="statusbar">
+      <div class="brand">THE WALL <span>CONTROL</span></div>
+      <div class="stats">
+        <div class="stat lim"><label>Preset</label><b id="stPreset">–</b></div>
+        <div class="stat num"><label>BPM</label><b id="stBpm">–</b></div>
+        <div class="stat num"><label>FPS</label><b id="stFps">–</b></div>
+        <div class="swatches" id="stColors"></div>
+        <div class="stat"><label>Genre</label><b id="stGenre">–</b></div>
+        <div class="stat lim"><label>Audio</label><b id="stAudio">–</b></div>
+        <div class="stat num"><label>Render</label><b id="stRes">–</b></div>
+      </div>
+      <div class="netchips electron-only" id="netChips"></div>
+      <div class="stat num electron-only" id="cpu"><label>CPU</label><b id="stCpu">–</b></div>
+      <div class="stat num" id="clock" hidden><b id="stClock"></b></div>
+      <button id="btnView" class="sbtn" title="Größe, Farben, Uhrzeit, CPU und Anordnung der Bereiche">⚙ <span>Ansicht</span></button>
+      <button id="btnAbout" class="sbtn" title="Über The Wall Control">ⓘ</button>
+    </div>
+    <div class="mainbar">
+      <canvas id="graph" class="graph" width="300" height="46" title="Verlauf der letzten 15 s: Bass (rot) · Mitten (gelb) · Höhen (cyan) · Striche = Kicks · grau hinterlegt = Break"></canvas>
+      <div class="master-quick">
       <div class="bri"><label>Filter</label><input type="range" data-path="master.filter" data-reset="1" min="0" max="1" step="0.01" title="Effekt-Filter wie am DJ-Mixer: nach links = weniger Elemente, schmaler, dunkler · Doppelklick = ganz offen"><output data-out="master.filter" data-fmt="pct"></output></div>
       <div class="bri"><label>Hintergrund</label><input type="range" data-path="master.bgBrightness" min="0" max="1" step="0.01"><output data-out="master.bgBrightness" data-fmt="pct"></output></div>
       <div class="bri"><label>Logo</label><input type="range" data-path="master.logoBrightness" min="0" max="1" step="0.01"><output data-out="master.logoBrightness" data-fmt="pct"></output></div>
       <div class="bri master"><label>Master</label><input type="range" data-path="master.brightness" min="0" max="1" step="0.01"><output data-out="master.brightness" data-fmt="pct"></output></div>
+      </div>
+      <button id="btnPad" class="hbtn" title="Quick-Pad-Sidebar ein-/ausblenden">▤ <span>Pads</span></button>
+      <button id="btnFull" class="hbtn" title="Vollbild (F11)">⛶ <span>Vollbild</span></button>
+      <button id="blackout" class="blackout" title="Taste B · zugleich Not-Aus für alle Flashes">BLACKOUT</button>
     </div>
-    <div class="netchips electron-only" id="netChips"></div>
-    <button id="btnPad" class="hbtn" title="Quick-Pad-Sidebar ein-/ausblenden">▤ Pads</button>
-    <button id="btnFull" class="hbtn" title="Vollbild (F11)">⛶ Vollbild</button>
-    <button id="btnAbout" class="hbtn" title="Über The Wall Control">ⓘ</button>
-    <button id="blackout" class="blackout" title="Taste B · zugleich Not-Aus für alle Flashes">BLACKOUT</button>
   </header>
+  <div id="view" class="view" hidden>
+    <div class="row"><h2 class="grow">Ansicht</h2><button id="vClose" title="Schließen">✕</button></div>
+    <div id="vZoomBox" class="stack">
+      <div class="row"><span class="lbl">Größe</span><button id="vMinus" title="Kleiner (Strg + −)">−</button>
+        <input type="range" id="vZoom" class="grow" min="75" max="125" step="5">
+        <button id="vPlus" title="Größer (Strg + +)">+</button><button id="vZoomOut" class="vz" title="Zurück auf 100 % (Strg + 0)">100 %</button></div>
+    </div>
+    <div class="row"><span class="lbl">Farben</span><div id="vThemes" class="themes grow"></div></div>
+    <label class="chk"><input type="checkbox" id="vClock"> Uhrzeit anzeigen</label>
+    <label class="chk electron-only"><input type="checkbox" id="vCpu"> CPU-Auslastung anzeigen</label>
+    <h2 class="sub">Bereiche</h2>
+    <div class="hint">Am Punkte-Griff rechts oben ziehen = verschieben. Auf der Kopfleiste oder ganz unten ablegen = volle Breite. Am Strich unten ziehen = Höhe, Doppelklick darauf = automatisch.</div>
+    <label class="chk"><input type="checkbox" id="vLock"> Anordnung sperren (Griffe ausblenden)</label>
+    <div class="row"><button id="vFold" class="grow">Alle einklappen</button><button id="vUnfold" class="grow">Alle ausklappen</button></div>
+    <button id="vReset">Layout zurücksetzen</button>
+  </div>
   <dialog id="about" class="about">
     <h2>The Wall Control</h2>
     <p id="aboutVer" class="hint"></p>
@@ -85,15 +110,17 @@
     </section>
 
     <!-- ================= GENRE & AUDIO ================= -->
-    <section class="card" data-sec="audio">
+    <section class="card" data-sec="genre">
       <h2>Genre-Profil</h2>
       <div id="genreList" class="genres"></div>
       <div class="row">
         <button id="genreFav" class="grow" title="Markiert die passenden Presets mit Stern und setzt Tempo, Nachleuchten und Beat-Schwelle">★ Genre-Favoriten laden</button>
       </div>
       <div class="hint" id="genreHint"></div>
+    </section>
 
-      <h2 class="sub">Audio-Eingang</h2>
+    <section class="card" data-sec="audio">
+      <h2>Audio-Eingang</h2>
       <div class="row">
         <select id="device" class="grow"></select>
         <button data-cmd="reloadAudio" title="Audio neu verbinden">⟳</button>
@@ -151,7 +178,10 @@
         <button id="favAll" title="Alle Presets für den Auto-Switch aktivieren">★ Alle an</button>
         <button id="favNone" title="Alle Presets für den Auto-Switch deaktivieren">☆ Alle aus</button>
       </div>
-      <h2 class="sub">Übergang</h2>
+    </section>
+
+    <section class="card" data-sec="look">
+      <h2>Look &amp; Übergang</h2>
       <select data-path="visual.transition">
         <option value="cut">Hart (Cut)</option>
         <option value="crossfade">Crossfade</option>
@@ -201,8 +231,10 @@
       <div class="ctl"><label>Mindest-Haltezeit (harte Sperre) <output data-out="auto.minHold" data-fmt="sec"></output></label>
         <input type="range" data-path="auto.minHold" min="5" max="60" step="1"></div>
       <div class="hint mono" id="autoState"></div>
+    </section>
 
-      <h2 class="sub">Farbpalette <small id="palCount">☑ = im Auto-Farbwechsel</small></h2>
+    <section class="card" data-sec="colors">
+      <h2>Farbpalette <small id="palCount">☑ = im Auto-Farbwechsel</small></h2>
       <div id="paletteList" class="palettes"></div>
       <div class="row">
         <button id="palAll" class="grow">☑ Alle an</button>
@@ -266,7 +298,7 @@
     </section>
 
     <!-- ================= MIDI ================= -->
-    <section class="card wide2" data-sec="midi">
+    <section class="card" data-sec="midi">
       <h2>MIDI-Steuerung</h2>
       <div class="row">
         <select id="midiInput" class="grow"></select>
@@ -287,7 +319,7 @@
 
     <!-- ================= NETZWERK ================= -->
     <section class="card electron-only" data-sec="sync">
-      <h2>LAN-Sync &amp; Raum-Übergabe <small id="syncShort"></small></h2>
+      <h2>LAN-Sync <small id="syncShort"></small></h2>
       <div class="row">
         <select data-path="sync.role" id="syncRole" class="grow"></select>
         <label class="fld">Port <input type="number" data-path="sync.port" min="1024" max="65535"></label>
@@ -303,7 +335,10 @@
         </div>
         <div class="row"><span class="lbl">Ziel-IP</span><input type="text" data-path="sync.target" class="txt grow" spellcheck="false" placeholder="leer = alle im Netzwerk (Broadcast)"></div>
       </div>
-      <h2 class="sub">Raum-Übergabe <small>gilt automatisch für beide Rechner</small></h2>
+    </section>
+
+    <section class="card electron-only" data-sec="room">
+      <h2>Raum-Übergabe <small>gilt automatisch für beide Rechner</small></h2>
       <div class="row">
         <button class="grow" data-room="launch">▲ Test: Wand → Decke</button>
         <button class="grow" data-room="impact">▼ Test: Decke → Wand</button>
@@ -550,6 +585,7 @@
   <script src="../shared/meta.js"></script>
   <script src="../shared/textlogo.js"></script>
   <script src="../shared/bridge-web.js"></script><!-- nur Android/Web-Remote; in Electron ohne Wirkung -->
+  <script src="layout.js"></script>
   <script src="control.js"></script>
 </body>
 </html>

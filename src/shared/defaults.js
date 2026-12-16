@@ -83,6 +83,8 @@ const DEFAULTS = {
       width: 380,
       blocks: { flashes: true, clips: true, room: true, latch: true, colors: true, scenes: true, presets: true },
     },
+    view: { zoom: 1, theme: 'blue', clock: false, cpu: true, lock: false },   // Ansicht des Control-Fensters
+    layout: null,   // eigene Anordnung und Höhen der Bereiche (siehe src/control/layout.js)
     collapsed: {},  // eingeklappte Bereiche im Control-Fenster: { [bereich]: true }
   },
   logo: {

@@ -5,6 +5,7 @@
 
 const { app, BrowserWindow, ipcMain, dialog, screen, session, desktopCapturer, Menu, shell } = require('electron');
 const path = require('path');
+const os = require('os');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const META = require('./src/shared/meta.js');
@@ -410,6 +411,23 @@ function setNet(part, p, value, sender) {
   net.apply();
 }
 
+// ---------------------------------------------------------------- CPU-Auslastung (ganzer Rechner) fürs Control-Fenster
+function watchCpu() {
+  const sum = () => os.cpus().reduce((a, c) => {
+    const t = c.times, all = t.user + t.nice + t.sys + t.idle + t.irq;
+    return [a[0] + all, a[1] + t.idle];
+  }, [0, 0]);
+  let last = sum();
+  app.getAppMetrics();                       // erster Aufruf setzt nur den Startpunkt der Messung
+  setInterval(() => {
+    const now = sum(), all = now[0] - last[0], idle = now[1] - last[1];
+    last = now;
+    if (all <= 0 || (settings.ui.view || {}).cpu === false) return;
+    const own = app.getAppMetrics().reduce((s, p) => s + p.cpu.percentCPUUsage, 0);
+    sendTo(controlWin, 'sys', { cpu: Math.min(100, Math.max(0, 100 * (1 - idle / all))), app: Math.min(100, own) });
+  }, 1000);
+}
+
 // ---------------------------------------------------------------- IPC
 function setupIpc() {
   ipcMain.handle('settings:get', () => settings);
@@ -545,6 +563,7 @@ app.whenReady().then(() => {
   createOutput();
   createControl();
   net.apply();
+  watchCpu();
 
   // Diagnose: LEDWALL_SHOT=<ordner> → nach einigen Sekunden Screenshots beider Fenster speichern und beenden
   const shotDir = process.env.LEDWALL_SHOT;

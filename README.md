@@ -72,7 +72,7 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 ## Features
 
 - **Zwei-Fenster-Prinzip (Desktop):** *The Wall Output* ist der saubere Feed (rahmenlos, ohne UI, rendert auch verdeckt weiter).
-  *The Wall Control* ist das Bedienfenster mit einklappbaren Bereichen.
+  *The Wall Control* ist das Bedienfenster mit frei sortierbaren Bereichen, Zoom (75–125 %) und drei Farbdesigns.
 - **Ein-Bildschirm-Modus (Android/TV):** Vollbild-Visual mit einblendbarem Steuerungs-Overlay für Fernbedienung und Touch.
 - **Audio-Analyse:** System-Sound (Windows-Loopback bzw. PulseAudio/PipeWire-Monitor unter Linux), Mikrofon oder Audio-Interface.
   Kick-, Snare- und BPM-Erkennung, Auto-Gain, Tap-Tempo, Test-Beat. Die **Break-Erkennung** schaltet in einen ruhigen Ambient-Modus,
@@ -243,7 +243,7 @@ die Energie. Logo, Clips und Flashes bleiben voll sichtbar. Doppelklick öffnet 
 
 Verbindet z. B. den PC der LED-Wand mit dem PC der LED-Decke. Nötig ist nur ein gemeinsames lokales Netz, kein Internet.
 
-1. Auf allen Rechnern dieselbe Version von The Wall Control starten und *LAN-Sync & Raum-Übergabe* öffnen.
+1. Auf allen Rechnern dieselbe Version von The Wall Control starten und *LAN-Sync* öffnen.
 2. Einen Rechner auf **Master** stellen, die anderen auf **Slave**. Der Port (6464) muss überall gleich sein.
 3. Fragt die Windows-Firewall, den Zugriff für *private Netzwerke* erlauben.
    Windows stuft ein Netz ohne Internet oft als *öffentlich* ein. Dann in den Netzwerkeinstellungen auf *privat* umstellen.
@@ -307,8 +307,17 @@ anhaken und Net, Subnet, Universum (jeweils ab 0 gezählt) und Startadresse wie 
 | `S` / `X` (halten) | Strobe / Blackout-Flash |
 | `F1`–`F8` | Szene abrufen (`Shift` + `F1`–`F8` = speichern) |
 | `F11` | Control-Fenster im Vollbild |
+| `Strg` + `+` / `−` / `0` | Oberfläche größer / kleiner / 100 % (auch `Strg` + Mausrad) |
+| `Esc` | Verschieben eines Bereichs abbrechen |
 
-- **Bereiche ein- und ausklappen:** Klick auf eine Überschrift. Der Zustand wird gespeichert.
+- **⚙ Ansicht** (oben rechts): Größe 75–125 %, Farbdesign (*Blau / Lila*, *Matrix*, *Grau / Schwarz*), Uhrzeit und CPU-Auslastung.
+- **Bereiche ein- und ausklappen:** Klick auf eine Überschrift.
+- **Bereiche verschieben:** am Punkte-Griff rechts in der Überschrift ziehen, mit Maus oder Finger. Auf der Kopfleiste oder ganz unten
+  abgelegt, bekommt ein Bereich die volle Breite.
+- **Höhe anpassen:** am Strich unten im Bereich ziehen, der Inhalt scrollt dann im Bereich. Doppelklick darauf = automatische Höhe.
+- Anordnung und Höhen werden lokal gespeichert, die Reihenfolge je Spaltenzahl getrennt. In *Ansicht* lassen sie sich **sperren** (empfohlen für
+  den Live-Betrieb am Touchscreen) oder **zurücksetzen**.
+- **CPU-Anzeige (Desktop):** Auslastung des ganzen Rechners, also auch Resolume. Grün unter 60 %, gelb ab 60 %, rot ab 85 %.
 - **Presets für den Auto-Switch:** ★ pro Preset, dazu *Alle an* / *Alle aus*. **Paletten für den Auto-Farbwechsel:** ☑ pro Palette.
 - **Logos:** *BASIS*-Logos sind immer in der Rotation, *DJ*-Logos nur, wenn sie per Haken zugeschaltet sind.
   Die Zeile „Rotation:“ zeigt die aktuelle Reihenfolge.
