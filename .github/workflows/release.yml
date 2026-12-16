@@ -5,7 +5,8 @@
 #
 # Android-Signatur (optional, empfohlen): Repository-Secrets
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-# Ohne Secrets wird eine Debug-signierte APK gebaut (installierbar, aber Updates erfordern Neuinstallation).
+# Ohne Secrets entsteht nur eine Test-APK mit eigener App-ID („…-android-TEST.apk“). Ein Release (Tag) bricht dann ab.
+# Jede Release-APK wird vor dem Hochladen geprüft (scripts/verify-apk.sh): Signatur v1/v2/v3, Schlüssel, Ausrichtung, Version.
 name: Build & Release
 
 on:
@@ -94,23 +95,34 @@ jobs:
         working-directory: android
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           chmod +x gradlew
           VERSION=$(node -p "require('../package.json').version")
           mkdir -p ../dist
           if [ -n "$KEYSTORE_B64" ]; then
+            for v in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              [ -n "${!v}" ] || { echo "::error::Secret $v fehlt."; exit 1; }
+            done
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
             ./gradlew --no-daemon assembleRelease
             cp app/build/outputs/apk/release/app-release.apk "../dist/The-Wall-Control-$VERSION-android.apk"
+            rm -f "$RUNNER_TEMP/release.keystore"
+          elif [ "$IS_RELEASE" = "true" ]; then
+            echo "::error::Keine Signatur-Secrets gesetzt – ein Release ohne gültige Signatur wird nicht gebaut."
+            exit 1
           else
-            echo "::warning::Keine Signatur-Secrets gesetzt – Debug-signierte APK wird gebaut."
+            echo "::warning::Keine Signatur-Secrets gesetzt – nur Test-APK mit eigener App-ID."
             ./gradlew --no-daemon assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "../dist/The-Wall-Control-$VERSION-android.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "../dist/The-Wall-Control-$VERSION-android-TEST.apk"
           fi
+      - name: APK prüfen (Signatur, Ausrichtung, Version)
+        run: bash scripts/verify-apk.sh dist/*.apk
       - uses: actions/upload-artifact@v7
         with:
           name: android
@@ -130,6 +142,12 @@ jobs:
           path: out
           merge-multiple: true
       - run: ls -la out
+      - name: Alle Pakete vollständig?
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          for f in The-Wall-Control-Portable.exe "The-Wall-Control-$V-x86_64.AppImage" "The-Wall-Control-$V-arm64.AppImage" "The-Wall-Control-$V-android.apk"; do
+            [ -s "out/$f" ] || { echo "::error::$f fehlt"; exit 1; }
+          done
       - uses: softprops/action-gh-release@v3
         with:
           files: out/*

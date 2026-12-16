@@ -3,8 +3,9 @@
 <h1 align="center">The Wall Control</h1>
 
 <p align="center">
-  <b>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände.</b><br>
-  Windows · Linux · Android / Android TV / Fire TV · 60 FPS · 44 Visual-Presets · Logos · MIDI · Touch-Pads · Web-Remote
+  <b>Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände und LED-Decken.</b><br>
+  Windows · Linux · Android / Android TV / Fire TV · 60 FPS · 44 Wand- und 18 Decken-Presets<br>
+  Spout für Resolume · LAN-Sync · GrandMA2 / Art-Net · MIDI · Touch-Pads · Web-Remote
 </p>
 
 <p align="center">
@@ -57,17 +58,27 @@ Alle Dateien liegen unter **[Releases](https://github.com/oDerPaul/The-Wall-Cont
 | Linux arm64 | `The-Wall-Control-<version>-arm64.AppImage` | z. B. Raspberry Pi 4/5 mit 64-Bit-OS |
 | Android / Android TV / Fire TV | `The-Wall-Control-<version>-android.apk` | ab Android 8 / Fire OS 7, per Sideload |
 
-> **Neu in 1.1.0:** Die Linux- und Android-Versionen sind neu und noch nicht auf vielen Geräten erprobt.
-> Rückmeldungen (Gerät, was geht / was nicht) gern als [Issue](https://github.com/oDerPaul/The-Wall-Control/issues).
+> **Neu in 2.0:** Spout-Ausgabe für Resolume, LED-Decken-Modus, Clips & Memes, LAN-Sync mit Raum-Übergabe, GrandMA2-Steuerung und eine
+> frei anpassbare Oberfläche. Alles Weitere im [Changelog](CHANGELOG.md). Rückmeldungen (Gerät, was geht / was nicht) gern als [Issue](https://github.com/oDerPaul/The-Wall-Control/issues).
 
 ## Screenshots
 
 ![Control-Fenster mit Live-Verlaufsgraph und Touch-Quick-Pads](docs/screenshots/control.png)
 <sub>Control-Fenster: oben Status und Live-Verlaufsgraph (Bass/Mitten/Höhen, Kicks, Breaks), rechts die Touch-Quick-Pads.</sub>
 
+| Decken-Modus, Farbdesign *Grau / Schwarz* | Farbdesign *Matrix*, Presets auf voller Breite |
+|---|---|
+| ![Control-Fenster im Decken-Modus](docs/screenshots/control-ceiling.png) | ![Control-Fenster im Matrix-Design](docs/screenshots/control-matrix.png) |
+
 | Riddle-Runner | Retro-Grid-Tunnel | Text-Logo |
 |---|---|---|
 | ![Riddle-Runner](docs/screenshots/output-riddle-runner.png) | ![Retro-Grid-Tunnel](docs/screenshots/output-retro-tunnel.png) | ![Text-Logo über Bass-Ringen](docs/screenshots/output-text-logo.png) |
+
+| Decke: DNA-Helix | Decke: Pfeil-Flug | Decke: RGB-Plasma |
+|---|---|---|
+| ![DNA-Helix](docs/screenshots/ceiling-dna.png) | ![Pfeil-Flug](docs/screenshots/ceiling-arrows.png) | ![RGB-Plasma](docs/screenshots/ceiling-plasma.png) |
+
+<sub>Decken-Signal 640×384: 24 waagerechte Streifen, jeder 16 px hoch.</sub>
 
 ## Features
 
@@ -164,7 +175,11 @@ Auf Fernsehern gibt es kein zweites Fenster. Die App startet deshalb direkt im *
 - **Fire TV:** *Einstellungen → Mein Fire TV → Entwickleroptionen → Apps unbekannter Herkunft* für die App **Downloader** erlauben,
   dann in Downloader die Release-Adresse eingeben und die APK installieren.
 - **Android TV / Google TV:** z. B. per Downloader-App, USB-Stick + Dateimanager oder `adb install The-Wall-Control-<version>-android.apk`.
+- **Huawei / Geräte ohne Google-Dienste:** Die App braucht keine Google-Dienste. Die APK direkt von hier laden; blockiert das Gerät sie, in den
+  Einstellungen den *Reinen Modus* ausschalten. HarmonyOS-Versionen ohne Android-Unterstützung (ab HarmonyOS 5 / NEXT) können keine APKs ausführen.
 - Voraussetzung: **Android 8 / Fire OS 7** oder neuer. Updates lassen sich ab 1.1.0 direkt über die installierte Version installieren.
+- Meldet die App beim Start *„This app requires a WebView to work“*, ist die System-Komponente *Android System WebView* (bzw. *Huawei WebView*)
+  zu alt und muss aktualisiert werden.
 
 ### Bedienung
 
@@ -212,7 +227,7 @@ Für Decken aus parallelen LED-Streifen, z. B. 24 Streifen à 10 m mit 640 LEDs.
 
 1. Im Control-Fenster unter *LED-Wand / LED-Decke* auf **„LED-Decke (Streifen)“** umschalten.
 2. Anzahl der Streifen, LEDs je Streifen und Ausrichtung einstellen. Laufen die Effekte verkehrt herum, *vorne ↔ hinten* anhaken.
-3. Das Signal ist bei 24 × 640 LEDs genau **640×384** groß: je LED 1 px in Längsrichtung, jeder Streifen 16 px breit.
+3. Das Signal ist bei 24 × 640 LEDs genau **640×384** groß: je LED 1 px in Längsrichtung, jeder Streifen 16 px breit (24 × 16 = 384).
    In Resolume die Streifen auf die Mitte dieser 16 px legen. Spout übernimmt die Auflösung automatisch.
 
 **Presets:** Meteor-Lauflicht, Decken-Equalizer, Quer-Scanner, Decken-Radar, Strip-Gewitter, Riesen-Dreiecke, Punkt-Tunnel,
@@ -245,13 +260,33 @@ Verbindet z. B. den PC der LED-Wand mit dem PC der LED-Decke. Nötig ist nur ein
 
 1. Auf allen Rechnern dieselbe Version von The Wall Control starten und *LAN-Sync* öffnen.
 2. Einen Rechner auf **Master** stellen, die anderen auf **Slave**. Der Port (6464) muss überall gleich sein.
-3. Fragt die Windows-Firewall, den Zugriff für *private Netzwerke* erlauben.
-   Windows stuft ein Netz ohne Internet oft als *öffentlich* ein. Dann in den Netzwerkeinstellungen auf *privat* umstellen.
+3. Fragt die Windows-Firewall, den Zugriff erlauben. Im Club-LAN ohne Internet bitte den [Firewall-Hinweis](#firewall-im-club-lan-ohne-internet) beachten.
 4. Auf dem Slave anhaken, was er übernehmen soll: Farben, Blackout & Flashes, Genre-Profil, Auto-Switch-Impuls
    (der Slave wechselt im selben Moment sein **eigenes** Preset) und Beat-Impulse (für Rechner ohne Audiosignal).
 
 Fällt der Master aus, läuft der Slave nach 3 Sekunden allein weiter: Farben und Genre bleiben, Blackout und Flashes werden losgelassen.
 Ohne Eintrag bei *Ziel-IP* gehen die Daten an alle im Netz. Blockiert das Netz Broadcast, dort auf jedem Rechner die IP des anderen eintragen.
+
+### Firewall im Club-LAN ohne Internet
+
+Ohne Router vergibt niemand Adressen, und Windows behandelt das Netz als *öffentlich*. Die Firewall blockiert dann LAN-Sync und Art-Net.
+
+1. **Feste IPs vergeben**, z. B. Wand-PC `192.168.10.11`, Decken-PC `192.168.10.12`, Subnetzmaske jeweils `255.255.255.0`, Gateway leer.
+   Sendet auch das Lichtpult Art-Net, müssen die Adressen zu dessen Netz passen.
+2. **Ports freigeben:** auf jedem PC einmal *PowerShell als Administrator* öffnen und ausführen:
+   ```powershell
+   New-NetFirewallRule -DisplayName 'The Wall Control' -Direction Inbound -Protocol UDP -LocalPort 6454,6464 -RemoteAddress LocalSubnet -Profile Any -Action Allow
+   ```
+   Die Regel gilt nur für Geräte im selben Netz und bleibt auch nach App-Updates gültig. Rückgängig: `Remove-NetFirewallRule -DisplayName 'The Wall Control'`.
+3. **Geht es trotzdem nicht?** Wurde die Firewall-Abfrage früher abgelehnt, gibt es eine Sperr-Regel, und die hat Vorrang. Unter
+   *Windows Defender Firewall → Erweiterte Einstellungen → Eingehende Regeln* blockierte Einträge zu The Wall Control löschen.
+
+| Port (UDP) | wofür |
+|---|---|
+| 6464 | LAN-Sync und Raum-Übergabe (einstellbar) |
+| 6454 | Art-Net vom Lichtpult (fest) |
+
+Am besten vor der Show testen: LAN-Sync zeigt an, ob der andere Rechner gefunden wurde.
 
 ## Raum-Übergabe Wand ↔ Decke
 
@@ -351,8 +386,11 @@ Die Adresse genau mit `http://` und `:8080` eingeben.
 
 **Android: Das Bild ruckelt.** Menü → *Qualität* → *Sparsam*. Viele Effekte gleichzeitig (Glow, Trails) kosten auf schwachen Boxen Leistung.
 
-**Android-Update lässt sich nicht installieren („App nicht installiert“).** Versionen vor 1.1.0 gab es nicht als signierte APK –
-in diesem Fall die alte App einmal deinstallieren. Ab 1.1.0 klappen Updates direkt.
+**Android: „App nicht installiert“ / Paketkonflikt.** Auf dem Gerät ist eine Version mit anderer Signatur installiert, z. B. ein Testbuild vor 1.1.0.
+Die alte App einmal **deinstallieren** (Einstellungen und Logos gehen dabei verloren), dann die APK neu installieren. Ab 1.1.0 klappen Updates direkt.
+Hilft das nicht: Android-Version prüfen (mindestens 8) und die APK neu herunterladen.
+
+**LAN-Sync findet den anderen Rechner nicht / kein Art-Net.** Meist ist es die Firewall, siehe [Firewall im Club-LAN](#firewall-im-club-lan-ohne-internet).
 
 ## Build aus dem Quellcode
 
@@ -381,13 +419,14 @@ danach `cd android && ./gradlew assembleDebug` oder den Ordner `android/` in And
 | Tag `vX.Y.Z` pushen | Windows-EXE, Linux-AppImages und signierte APK als GitHub-Release `vX.Y.Z` |
 
 ```bash
-git tag v1.2.0 && git push origin v1.2.0
+git tag v2.0.1 && git push origin v2.0.1
 ```
 
 Die Versionsnummer wird beim Release aus dem Tag übernommen. Die APK wird mit dem Keystore aus den Repository-Secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` und `ANDROID_KEY_PASSWORD` signiert
-(fehlen sie, entsteht eine Debug-signierte APK). **Den Keystore sicher aufbewahren** – ohne ihn lassen sich keine Updates
-über eine installierte App mehr installieren.
+und vor dem Hochladen geprüft (`scripts/verify-apk.sh`: Signatur v1/v2/v3, Schlüssel, Ausrichtung, Version). Fehlen die Secrets,
+bricht das Release ab; Testläufe erzeugen dann nur eine `…-android-TEST.apk` mit eigener App-ID.
+**Den Keystore sicher aufbewahren** – ohne ihn lassen sich keine Updates über eine installierte App mehr installieren.
 
 ### Projektstruktur
 
@@ -401,7 +440,7 @@ src/shared/          Presets/Paletten/Genres (meta.js), Standardwerte (defaults.
                      bridge-web.js (Control-Oberfläche in der Android-App / Web-Remote)
 src/tv/              Android/TV: Vollbild-Output + Overlay (tv.js), Einstellungs-Hub (hub.js)
 android/             Capacitor-Projekt inkl. Web-Remote-Server (WallRemotePlugin.java)
-scripts/             build-web.js (www/ für Capacitor), android-icons.js
+scripts/             build-web.js (www/ für Capacitor), android-icons.js, verify-apk.sh (Prüfung der APK)
 build/               App-Icon
 .github/workflows/   Build & Release für alle Plattformen
 ```
@@ -415,6 +454,7 @@ Alle Plattformen teilen sich dieselbe Engine (`src/output`, `src/control`, `src/
 ## Datenschutz
 
 The Wall Control sendet keine Daten ins Internet, enthält keine Werbung und kein Tracking. Audio wird nur lokal analysiert und nicht aufgezeichnet.
+LAN-Sync und Art-Net sind ab Werk ausgeschaltet und arbeiten nur im lokalen Netz, unverschlüsselt.
 Die Web-Remote der Android-App ist nur im lokalen Netz erreichbar und lässt sich im Menü abschalten.
 
 ## Credits & Kontakt

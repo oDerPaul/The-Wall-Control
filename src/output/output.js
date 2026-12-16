@@ -454,13 +454,13 @@
     if (a.beat) report({ kind: 'beat' });
     const LG = G ? { ...S.logo, bounceSpeed: G.dyn.bounceSpeed } : S.logo;
     updateColors(t, a);
-    const fTarget = Math.max(0, Math.min(1, S.master.filter ?? 1));
+    const fTarget = Math.max(0, Math.min(1, (S.master.filter != null ? S.master.filter : 1)));
     filt += (fTarget - filt) * (1 - Math.exp(-real / 0.03));
     if (Math.abs(fTarget - filt) < 0.002) filt = fTarget;
     const calm = a.calm;
 
     // ---- Auto-Switch mit harter Mindest-Haltezeit, Übergangs-Sperre, Beat-Entprellung, Break-Pause
-    const minHold = Math.max(0, S.auto.minHold ?? 15);
+    const minHold = Math.max(0, (S.auto.minHold != null ? S.auto.minHold : 15));
     const holdLeft = Math.max(0, minHold - (now - lastSwitchAt) / 1000);
     const breakPause = S.auto.pauseOnBreak !== false && calm > 0.5;
     const auto = autoOn();
@@ -606,7 +606,7 @@
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = false;
-    const bgB = Math.max(0, Math.min(1, S.master.bgBrightness ?? 1));
+    const bgB = Math.max(0, Math.min(1, (S.master.bgBrightness != null ? S.master.bgBrightness : 1)));
     const fullA = bgB * (0.15 + 0.85 * Math.pow(filt, 1.3)) * fade * (1 - calm * S.audio.breakDim * 0.5 * (1 - 0.3 * breath));
     const sceneA = showCalm ? fullA * (1 - calmMix) : fullA;
     if (prev) {
@@ -639,7 +639,7 @@
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     const flashColor = isExclusive() ? colors[0] : '#ffffff';
-    if (!ceil) logo.draw(ctx, W, H, a, t, LG, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), (S.master.logoBrightness ?? 1) * (N.dmx ? N.dmx.logo : 1));
+    if (!ceil) logo.draw(ctx, W, H, a, t, LG, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), ((S.master.logoBrightness != null ? S.master.logoBrightness : 1)) * (N.dmx ? N.dmx.logo : 1));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     if (Clips && !ceil) Clips.draw(ctx, W, H, a, colors[0]);

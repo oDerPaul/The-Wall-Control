@@ -343,7 +343,7 @@ html:not(.ceiling) .ceiling-only, html.ceiling .wall-only { display: none !impor
 .dmx .ch { display: grid; grid-template-columns: 34px 108px 1fr 34px; gap: 6px; align-items: center; }
 .dmx .ch > i { color: var(--dim); font-style: normal; text-align: right; }
 .dmx .bar { position: relative; height: 18px; background: var(--deep); border-radius: 3px; overflow: hidden; }
-.dmx .bar b { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--sel); }
+.dmx .bar b { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--sel); }
 .dmx .bar span { position: relative; padding: 0 6px; line-height: 18px; white-space: nowrap; }
 .dmx .ch > em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
 .dmx.off { opacity: 0.45; }

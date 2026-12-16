@@ -880,10 +880,10 @@
       el.addEventListener('change', () => { bridge.set('logo.items', S.logo.items); renderLogos(); });
     };
     const pct = (v) => Math.round(v * 100) + ' %';
-    slider('ldScale', item.scale ?? 1, pct, (x, v) => { x.scale = v; });
+    slider('ldScale', (item.scale != null ? item.scale : 1), pct, (x, v) => { x.scale = v; });
     slider('ldTol', K.tol, pct, (x, v) => { x.key = { ...(x.key || K), on: true, tol: v }; });
     slider('ldSoft', K.soft, pct, (x, v) => { x.key = { ...(x.key || K), on: true, soft: v }; });
-    slider('ldBoost', F.boost ?? 1, pct, (x, v) => { x.fx = { ...(x.fx || F), boost: v }; });
+    slider('ldBoost', (F.boost != null ? F.boost : 1), pct, (x, v) => { x.fx = { ...(x.fx || F), boost: v }; });
     $$('ldKey').onchange = (e) => updItem(idx, (x) => { x.key = { ...K, on: e.target.checked }; });
     box.querySelectorAll('.kc').forEach((b) => { b.onclick = () => updItem(idx, (x) => { x.key = { ...K, on: true, color: b.dataset.c }; }); });
     $$('ldKeyCol').onchange = (e) => updItem(idx, (x) => { x.key = { ...K, on: true, color: e.target.value }; });
@@ -1578,7 +1578,7 @@
     au.classList.toggle('err', st.audioState === 'error');
     const sw = st.colors.map((c) => `<i style="background:${c}"></i>`).join('');
     if ($('stColors').dataset.sw !== sw) { $('stColors').innerHTML = sw; $('stColors').dataset.sw = sw; }
-    const auto = st.autoOn ?? S.auto.enabled;
+    const auto = (st.autoOn != null ? st.autoOn : S.auto.enabled);
     $('autoProg').style.width = (auto ? st.autoProgress * 100 : 0) + '%';
     const as = st.follows ? '⇄ Wechsel kommen vom Master' : auto !== S.auto.enabled ? (auto ? 'GrandMA: Auto-Switch an' : 'GrandMA: Auto-Switch pausiert') : !auto ? '' : st.autoInTrans ? '⏳ Übergang läuft – Wechsel gesperrt'
       : st.autoHold > 0.05 ? `🔒 Haltezeit: noch ${Math.ceil(st.autoHold)} s`
@@ -1646,7 +1646,7 @@
     $('teLine2').value = t.text2 || '';
     $('teFont').value = t.font || 'impact';
     $('teCaps').checked = t.caps !== false;
-    $('teSpacing').value = t.spacing ?? 0.05;
+    $('teSpacing').value = (t.spacing != null ? t.spacing : 0.05);
     $('teColor').value = t.color || '#ffffff';
     $('teTitle').textContent = idx == null ? 'Neues Text-Logo' : `Text-Logo bearbeiten (${idx + 1})`;
     $('textEditor').hidden = false;

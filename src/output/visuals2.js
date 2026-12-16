@@ -427,7 +427,7 @@ Object.assign(PRESET_IMPL, {
       const RB = R.exclusive ? [0, 1, 2, 3, 4, 5].map((i) => R.pal(i)) : ['#ff0000', '#ff8000', '#ffff00', '#00ff00', '#0080ff', '#8000ff'];
       const bands = 6, bh = cell;
       for (let c = 0; c < cols; c++) {
-        const yv = st.hist[Math.min(st.hist.length - 1, c * 2)] ?? ry;
+        const yv = (st.hist.length ? st.hist[Math.min(st.hist.length - 1, c * 2)] : ry);
         const wave = (Math.floor(c / 2) % 2) * cell * 0.5;       // typische Treppen-Welle
         const x = rx - (c + 1) * cell;
         ctx.globalAlpha = Math.max(0, 1 - c / cols * 0.6);

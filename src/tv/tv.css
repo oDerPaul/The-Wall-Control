@@ -55,7 +55,7 @@ canvas#out { display: block; width: 100vw; height: 100vh; image-rendering: pixel
 .te-buttons button { flex: 1; font-size: 1em; padding: 10px; border-radius: 8px; border: 2px solid #2a3140; background: #141923; color: #fff; }
 .te-buttons button:focus { border-color: #00e5ff; outline: none; }
 
-.ctrl-wrap { position: fixed; inset: 0; background: #0d0f14; display: flex; flex-direction: column; }
+.ctrl-wrap { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #0d0f14; display: flex; flex-direction: column; }
 .ctrl-close { flex: 0 0 auto; padding: 10px; font-size: 16px; font-weight: 600; background: #141923; color: #00e5ff; border: 0; border-bottom: 1px solid #1f2633; }
 .ctrl-close:focus { outline: 2px solid #00e5ff; }
 .ctrl-wrap iframe { flex: 1; border: 0; width: 100%; }

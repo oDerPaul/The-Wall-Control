@@ -3,7 +3,10 @@
 Alle nennenswerten Änderungen an **The Wall Control**. Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht] – 2.0
+## [2.0.0] – 2026-12-16
+
+Von der einzelnen LED-Wand zum ganzen Raum: native Spout-Ausgabe, LED-Decken-Modus, mehrere Rechner im Verbund und Steuerung vom Lichtpult.
+Einstellungen aus 1.x werden übernommen.
 
 ### Neu – LED-Decke (Windows & Linux)
 - **Decken-Modus** für parallele LED-Streifen (Standard 24 × 640 LEDs, einstellbar), waagerecht oder senkrecht im Signal,
@@ -49,6 +52,19 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - Angaben in Sekunden (Auto-Switch, Logo-Wechsel, Übergänge) liefen mit FPS-Limit rund 1,5× zu schnell und stimmen jetzt.
   Das gewohnte Tempo der Visuals bleibt gleich.
 - Das Control-Fenster nannte einen falschen Namen für das Output-Fenster.
+
+### Android
+- Die APK trägt jetzt die Signaturen v1, v2 und v3 und wird vor jeder Veröffentlichung automatisch geprüft.
+- **Läuft ohne Google-Dienste** (z. B. Huawei); das ungenutzte Google-Plugin ist aus dem Build entfernt, und die App
+  stellt geringere Anforderungen an die WebView-Version.
+- Web-Remote: Android 17 hätte Verbindungen aus dem WLAN ohne zusätzliche Freigabe blockiert. Die App ist deshalb für Android 16 ausgewiesen.
+- Testbuilds haben eine eigene App-ID. Frühere Testbuilds blockierten die Installation der echten App („App nicht installiert“);
+  wer noch einen hat, deinstalliert ihn einmal.
+
+### Bekannte Einschränkungen
+- LAN-Sync, Raum-Übergabe und Art-Net sind bisher nur simuliert getestet, noch nicht mit zwei PCs und einer echten GrandMA2.
+- Decken-Modus, Clips, LAN-Sync und Art-Net gibt es nur unter Windows und Linux, Spout nur unter Windows.
+- LAN-Sync, Art-Net und Web-Remote sind unverschlüsselt und gehören nur in ein vertrauenswürdiges lokales Netz.
 
 ## [1.1.0] – 2026-12-05
 
@@ -106,5 +122,6 @@ Erste öffentliche Version als portable Windows-EXE.
 - MIDI-Learn, Touch-Quick-Pads, Szenen, Video-Clips, Live-Verlaufsgraph.
 - Portabler Datenordner `The-Wall-Control-Data` neben der EXE.
 
+[2.0.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v2.0.0
 [1.1.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.1.0
 [1.0.1]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.0.1

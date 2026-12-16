@@ -21,6 +21,7 @@ android {
     defaultConfig {
         applicationId "it.d3rp4ul.thewallcontrol"
         minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode
         versionName appPkg.version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -37,15 +38,31 @@ android {
                 storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
                 keyAlias System.getenv('ANDROID_KEY_ALIAS')
                 keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
             }
         }
     }
     buildTypes {
+        // Testversion mit eigener App-ID: lässt sich neben der echten App installieren und blockiert deren Updates nicht
+        // (gleiche App-ID + anderer Schlüssel = Android meldet „App nicht installiert“)
+        debug {
+            applicationIdSuffix ".test"
+            versionNameSuffix "-test"
+        }
         release {
             if (keystoreFile) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+    }
+}
+
+// Nie eine unsignierte Release-APK erzeugen
+gradle.taskGraph.whenReady { graph ->
+    if (!keystoreFile && graph.allTasks.any { it.project == project && it.name == 'packageRelease' }) {
+        throw new GradleException('Release-APK ohne Keystore: ANDROID_KEYSTORE_FILE fehlt. Für Tests assembleDebug verwenden.')
     }
 }
 
@@ -64,12 +81,3 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
-
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
-}

@@ -211,9 +211,9 @@ class AudioEngine {
     }
 
     // Hüllkurven – Attack/Decay kommen aus dem Genre-Profil (frei nachregelbar)
-    const att = 1 - Math.pow(1 - (0.3 + (s.attack ?? 0.7) * 0.69), dt * 60);
+    const att = 1 - Math.pow(1 - (0.3 + ((s.attack != null ? s.attack : 0.7)) * 0.69), dt * 60);
     const rel = 1 - Math.pow(1 - (0.04 + (1 - s.smoothing) * 0.3), dt * 60);
-    const relB = 1 - Math.pow(1 - (0.03 + (1 - (s.bassRelease ?? 0.5)) * 0.4), dt * 60);
+    const relB = 1 - Math.pow(1 - (0.03 + (1 - ((s.bassRelease != null ? s.bassRelease : 0.5))) * 0.4), dt * 60);
     const env = (cur, t, r) => cur + (t - cur) * (t > cur ? att : r);
     a.bass = env(a.bass, bassN, relB);
     a.mid = env(a.mid, midN, rel);

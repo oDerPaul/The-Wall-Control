@@ -432,7 +432,7 @@ class LogoLayer {
     if (E.bounce > 0) {
       const imp = a.beat ? (0.5 + a.bass) : (a.snare ? sw * 0.6 : 0);
       if (imp) this.springV += E.bounce * 7 * imp;
-      const stiff = 120 + (L.bounceSpeed ?? 0.5) * 420;
+      const stiff = 120 + ((L.bounceSpeed != null ? L.bounceSpeed : 0.5)) * 420;
       const damp = 2 * Math.sqrt(stiff) * 0.22;   // unterdämpft → Nachfedern
       let rest = Math.min(dt, 0.1);
       while (rest > 0) {
