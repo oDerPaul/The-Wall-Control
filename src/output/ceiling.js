@@ -9,7 +9,8 @@
   const rnd = Math.random;
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-  const VIVID = ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff'];
+  // „Club-Bunt“: nur Farben, die nebeneinander gut aussehen – kein Grün oder Gelb neben Rot
+  const VIVID = ['#00ffff', '#ff00ff', '#0000ff', '#ff0000', '#ffffff'];
   const ASPECT = 0.03;          // Streifenabstand (30 cm) im Verhältnis zur Länge (10 m) → Kreise bleiben rund
 
   // beliebige Canvas-Farbe → [r, g, b]
@@ -51,6 +52,30 @@
     streak(ctx, L / 2 - x, v, h, s, t, -1, color);
   }
 
+  // Balken-Schuss mit Kontrast: dunkler Hof um den Balken (der Hintergrund tritt dort zurück),
+  // darüber der Balken und vorne ein heller Kern. Bei festen Farben („Nur Rot“ …) bleibt der Kern in der Balkenfarbe.
+  function beam(ctx, head, N, solid, tail, dir, color, pure) {
+    const len = solid + tail;
+    if (len <= 0) return;
+    const pad = Math.max(3, solid * 0.6);
+    const g = ctx.createLinearGradient(head + dir * pad, 0, head - dir * (len + pad), 0);
+    const k = (v) => Math.min(1, Math.max(0, v / (len + 2 * pad)));
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(k(pad * 0.5), 'rgba(0,0,0,0.85)');
+    g.addColorStop(k(pad + solid + tail * 0.5), 'rgba(0,0,0,0.85)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(dir > 0 ? head - len - pad : head - pad, 0, len + 2 * pad, N);
+    streak(ctx, head, 0, N, solid, tail, dir, color);
+    // Kern auf ganze LEDs gerundet: keine halb weißen Mischpixel an den Kanten
+    const core = Math.max(1, Math.round(Math.min(solid, Math.max(1.5, solid * 0.3))));
+    if (!pure && rgb(color).join() !== '255,255,255') {
+      const h = Math.round(head);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(dir > 0 ? h - core : h, 0, core, N);
+    }
+  }
+
   // ============================================================ One-Shot-Flashes (polyphon)
   // Jeder Tastendruck legt eine eigene Instanz an. Sie läuft immer bis zum Ende – auch wenn weitere dazukommen.
   const MAX = 64;
@@ -90,7 +115,8 @@
     });
   }
 
-  function draw(ctx, L, N, rate) {
+  // pure = feste Farben aktiv (Einzelfarbe, eigene Farben, GrandMA-Farbe): dann kein weißer Kern
+  function draw(ctx, L, N, rate, pure) {
     if (!shots.length) return;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';         // neuere Balken liegen oben, Farben mischen sich nie zu Weiß
@@ -98,9 +124,12 @@
       if (s.type === 'beam') {
         if (!s.w) continue;
         const solid = Math.max(s.w, s.step) * L, tail = s.tail * L, x = s.x * L;
-        if (s.dir === 'out') streakOut(ctx, L, x, 0, N, solid, tail, s.color);
-        else if (s.dir === 'rev') streak(ctx, L - x, 0, N, solid, tail, -1, s.color);
-        else streak(ctx, x, 0, N, solid, tail, 1, s.color);
+        if (s.dir === 'out') {                            // wie streakOut: der Schweif reicht nie über die Mitte
+          const a = Math.min(solid, x), b = Math.min(tail, x - a);
+          beam(ctx, L / 2 + x, N, a, b, 1, s.color, pure);
+          beam(ctx, L / 2 - x, N, a, b, -1, s.color, pure);
+        } else if (s.dir === 'rev') beam(ctx, L - x, N, solid, tail, -1, s.color, pure);
+        else beam(ctx, x, N, solid, tail, 1, s.color, pure);
       } else if (s.type === 'lightning') {
         for (const e of s.ev) {
           if (s.t < e.t || s.t >= e.t + e.d) continue;
@@ -131,5 +160,7 @@
     spawn, update, draw,
     clear: () => { shots = []; },
     get active() { return shots.length; },
+    // 1, solange ein Flash läuft: output.js dunkelt dann den Decken-Hintergrund ab (Ducking)
+    get beamLevel() { return shots.some((s) => (s.type === 'beam' ? s.w > 0 : s.t < s.dur)) ? 1 : 0; },
   };
 })();

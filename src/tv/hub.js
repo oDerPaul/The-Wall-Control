@@ -62,7 +62,7 @@
 
   // Entspricht loadSettings() in main.js (ohne Dateisystem: Bild-Logos liegen als data:-URL in den Settings)
   function normalize(saved, firstRun) {
-    const s = deepMerge(clone(DEFAULTS), isObj(saved) ? saved : {});
+    const s = META.upgrade(deepMerge(clone(DEFAULTS), isObj(saved) ? saved : {}), saved);
     const n = PRESETS.length;
     s.visual.favorites = Array.from({ length: n }, (_, i) => (typeof s.visual.favorites[i] === 'boolean' ? s.visual.favorites[i] : true));
     // Video-Clips gibt es nur in der Desktop-Version → Preset nicht in den Auto-Switch

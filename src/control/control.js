@@ -949,7 +949,7 @@
     if (!sc) return;
     for (const k of SCENE_VISUAL) if (k in sc.visual) set('visual.' + k, sc.visual[k]);
     if (sc.customColors) set('customColors.list', sc.customColors);
-    set('palette', sc.palette);
+    set('palette', window.META.paletteId(sc.palette));
     for (const k of SCENE_LOGO) {
       if (!(k in sc.logo)) continue;
       if (k === 'selected' && sc.logo.selected >= S.logo.items.length) continue;
@@ -1129,6 +1129,7 @@
   function renderMidiMaps() {
     const box = $('midiMaps');
     if (!box) return;
+    if (midiAccess) midiChip();
     box.innerHTML = '';
     if (!S.midi.mappings.length) {
       box.innerHTML = '<div class="hint">Noch keine Zuordnungen. „+ Neue Zuordnung“ klicken.</div>';
@@ -1211,6 +1212,7 @@
       sel.append(o);
     }
     sel.value = S.midi.input;
+    midiChip();
   }
   $('midiInput').addEventListener('change', (e) => { set('midi.input', e.target.value); attachMidi(); });
 
@@ -1228,10 +1230,12 @@
     let kind, on, val;
     if (type === 0x90 && d2 > 0) { kind = 'note'; on = true; val = d2 / 127; }
     else if (type === 0x80 || (type === 0x90 && d2 === 0)) { kind = 'note'; on = false; val = 0; }
-    else if (type === 0xb0) { kind = 'cc'; on = d2 >= 64; val = d2 / 127; }
+    // Fader erreichen am Anschlag oft nur 1 bzw. 126: Endbereiche einrasten, damit 0 % wirklich schwarz und 100 % voll ist
+    else if (type === 0xb0) { kind = 'cc'; on = d2 >= 64; val = d2 <= 1 ? 0 : d2 >= 126 ? 1 : (d2 - 1) / 125; }
     else return; // Clock, Aftertouch, … ignorieren
 
     const led = $('midiLed');
+    midiHit();
     led.style.background = 'var(--acc)'; led.style.color = '#000';
     clearTimeout(ledTimer);
     ledTimer = setTimeout(() => { led.style.background = ''; led.style.color = ''; }, 80);
@@ -1284,7 +1288,7 @@
       case 'roomImpact': fireRoom('impact'); break;
       case 'roomPing': fireRoom('ping'); break;
       case 'ceilingPreset': set('ceiling.preset', m.arg); break;
-      case 'palette': set('palette', m.arg); break;
+      case 'palette': set('palette', window.META.paletteId(m.arg)); break;
       case 'scene': recallScene(m.arg | 0); break;
       case 'genre': { const g = GENRES.find((x) => x.id === m.arg); if (g) applyGenre(g); break; }
       case 'logoSelect': if (m.arg < S.logo.items.length) set('logo.selected', m.arg); break;
@@ -1300,7 +1304,7 @@
   }
 
   async function initMidi() {
-    if (!navigator.requestMIDIAccess) { $('midiLast').textContent = 'Web MIDI wird nicht unterstützt.'; return; }
+    if (!navigator.requestMIDIAccess) { $('midiLast').textContent = 'Web MIDI wird nicht unterstützt.'; midiChip('wird hier nicht unterstützt'); return; }
     try {
       midiAccess = await navigator.requestMIDIAccess({ sysex: false });
       midiAccess.onstatechange = () => { renderMidiInputs(); attachMidi(); };
@@ -1309,6 +1313,7 @@
       if (!midiAccess.inputs.size) $('midiLast').textContent = 'Kein MIDI-Gerät gefunden – Gerät anschließen, es wird automatisch erkannt.';
     } catch (err) {
       $('midiLast').textContent = 'MIDI nicht verfügbar: ' + (err.message || err);
+      midiChip('nicht verfügbar (' + (err.message || err) + ')');
     }
   }
 
@@ -1463,8 +1468,9 @@
     setState('artState', dark ? 'warn' : g[0], g[1] + dark);
     $('syncShort').textContent = s[2];
     $('artShort').textContent = g[2];
-    const chips = (y.role === 'off' ? '' : `<span data-go="sync" class="${s[0]}">LAN ${s[2]}</span>`) + (a.state === 'off' && !d ? '' : `<span data-go="artnet" class="${dark ? 'warn' : g[0]}">MA ${dark ? 'Dimmer 0' : g[2]}</span>`);
-    if ($('netChips').dataset.h !== chips) { $('netChips').innerHTML = chips; $('netChips').dataset.h = chips; }
+    // Status-Punkte oben: grau = aus · grün = läuft · gelb = wartet/Hinweis · rot = Fehler (Details im Tooltip)
+    chip('chSync', y.role === 'off' ? 'off' : s[0], y.role === 'off' ? 'LAN-Sync: aus' : `LAN-Sync (${y.role === 'master' ? 'Master' : 'Slave'}): ${s[2]}\n${s[1]}`);
+    chip('chDmx', a.state === 'off' && !d ? 'off' : dark ? 'warn' : g[0], a.state === 'off' && !d ? 'Art-Net / GrandMA2: aus' : `Art-Net / GrandMA2: ${dark ? 'Dimmer 0 %' : g[2]}\n${g[1]}`);
     // Blackout von außen deutlich machen
     blackBy = v && v.black ? 'GrandMA' : y.black ? 'Master' : '';
     $('blackout').classList.toggle('net', !!blackBy);
@@ -1498,10 +1504,6 @@
     fireRoom(roomLast);
     let n = 0;
     roomTimer = setInterval(() => { if (roomLast !== 'ping' || n++ % 2) fireRoom(roomLast); }, 2000);
-  };
-  $('netChips').onclick = (e) => {
-    const sec = e.target.dataset.go && document.querySelector(`[data-sec="${e.target.dataset.go}"]`);
-    if (sec) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   if (bridge.onNetInfo) {
     bridge.onNetInfo((d) => { netInfo = d; renderNet(); });
@@ -1732,7 +1734,7 @@
     { type: 'strobeColor', label: 'COLOR STROBE', sub: 'Dauer-An' },
     { type: 'strobeWhite', label: 'WHITE STROBE', sub: 'Dauer-An', cls: 'f-white' },
   ];
-  const PAD_COLORS = ['red', 'blue', 'green', 'clubred', 'cyber', 'cycle'];
+  const PAD_COLORS = ['red', 'blue', 'green', 'clubred', 'cyber', 'redblue', 'rbw', 'orblue', 'cycle'];
   let padEditOpen = false;
 
   function padEl(html, cls = '') {
@@ -1872,7 +1874,7 @@
       });
     }
     // Raum-Übergabe (nur wenn mehrere Rechner zusammenarbeiten)
-    g = !IS_WEB && S.sync.role !== 'off' ? block('room', 'Raum-Übergabe') : null;
+    g = !IS_WEB ? block('room', 'Raum-Übergabe') : null;     // Einstellungen dazu: Setup-Menü
     if (g) {
       for (const [type, label] of ROOM.TYPES) {
         const el = padEl(`${esc(label)}<small>${{ launch: '▲', impact: '▼', ping: '⇅' }[type]}</small>`, 'shotpad');
@@ -1957,9 +1959,58 @@
   $('btnPad').onclick = () => set('ui.pad', { ...S.ui.pad, open: !S.ui.pad.open });
   $('btnFull').onclick = () => bridge.win('controlFullscreen');
 
+  // ------------------------------------------------------------ Einstellungen / Setup (LAN-Sync, Raum-Übergabe, Art-Net, MIDI)
+  // Einmal einrichten, im Live-Betrieb selten nötig → eigenes Fenster statt Bereiche auf der Hauptseite
+  let suTab = IS_WEB ? 'midi' : 'sync';
+  function showSetup(on, tab) {
+    const box = $('setup');
+    if (tab) suTab = tab;
+    box.hidden = !on;
+    $('btnSetup').classList.toggle('on', on);
+    box.querySelectorAll('#suTabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === suTab));
+    box.querySelectorAll(':scope > section[data-sec]').forEach((sec) => { sec.hidden = sec.dataset.sec !== suTab; });
+    if (on) { $('view').hidden = true; $('btnView').classList.remove('on'); box.scrollTop = 0; }
+  }
+  $('btnSetup').onclick = () => showSetup($('setup').hidden);
+  $('suClose').onclick = () => showSetup(false);
+  $('suTabs').onclick = (e) => { if (e.target.dataset.tab) showSetup(true, e.target.dataset.tab); };
+  $('btnView').addEventListener('click', () => { if (!$('setup').hidden) showSetup(false); });
+  $('netChips').onclick = (e) => { const t = e.target.closest('[data-go]'); if (t) showSetup(true, t.dataset.go); };
+  document.addEventListener('pointerdown', (e) => {
+    const box = $('setup');
+    if (!box.hidden && !box.contains(e.target) && !$('btnSetup').contains(e.target) && !$('netChips').contains(e.target)) showSetup(false);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !learnId && !$('setup').hidden) showSetup(false); }, true);   // vor dem Learn-Abbruch
+  showSetup(false);
+
+  function chip(id, cls, title) {
+    const el = $(id);
+    if (!el) return;
+    const c = cls || 'off';
+    if (el.dataset.c !== c) { el.classList.remove('off', 'ok', 'warn', 'err'); el.classList.add(c); el.dataset.c = c; }
+    el.title = title + '\nKlick = Einstellungen öffnen';
+  }
+  // MIDI: grün = Gerät verbunden · gelb = gewähltes Gerät fehlt · grau = keins angeschlossen · rot = MIDI nicht verfügbar
+  function midiChip(err) {
+    const n = S.midi.mappings.filter((m) => m.trigger).length;
+    if (err) { chip('chMidi', 'err', 'MIDI: ' + err); return; }
+    if (!midiAccess) { chip('chMidi', 'off', 'MIDI: wird gestartet …'); return; }
+    const ins = [...midiAccess.inputs.values()].filter((i) => i.state === 'connected');
+    const sel = S.midi.input === 'all' ? ins : ins.filter((i) => i.id === S.midi.input);
+    if (!ins.length) chip('chMidi', 'off', 'MIDI: kein Gerät angeschlossen');
+    else if (!sel.length) chip('chMidi', 'warn', 'MIDI: das gewählte Gerät ist nicht verbunden');
+    else chip('chMidi', 'ok', `MIDI: ${sel.map((i) => i.name).join(', ')}\n${n} belegte Zuordnung${n === 1 ? '' : 'en'}`);
+  }
+  let midiHitTimer = null;
+  function midiHit() {
+    $('chMidi').classList.add('hit');
+    clearTimeout(midiHitTimer);
+    midiHitTimer = setTimeout(() => $('chMidi').classList.remove('hit'), 90);
+  }
+
   // ------------------------------------------------------------ Einklappbare Bereiche
   function initAccordions() {
-    document.querySelectorAll('section.card[data-sec]').forEach((sec) => {
+    document.querySelectorAll('main section.card[data-sec]').forEach((sec) => {
       const key = sec.dataset.sec;
       const h = sec.querySelector(':scope > h2');
       if (!h) return;
@@ -1973,7 +2024,7 @@
     showCollapsed();
   }
   function showCollapsed() {
-    document.querySelectorAll('section.card[data-sec]').forEach((sec) => sec.classList.toggle('collapsed', !!(S.ui.collapsed && S.ui.collapsed[sec.dataset.sec])));
+    document.querySelectorAll('main section.card[data-sec]').forEach((sec) => sec.classList.toggle('collapsed', !!(S.ui.collapsed && S.ui.collapsed[sec.dataset.sec])));
   }
   // Ansicht und Anordnung: in Electron in den Einstellungen, im Browser je Gerät (Handy ≠ TV-Box)
   const uiStore = {

@@ -42,6 +42,8 @@
     ctx.globalAlpha = 1;
   }
   const lineW = (R) => ASPECT * (0.9 + R.thk * 2.2);      // mindestens knapp ein Streifen, sonst reißen Längslinien ab
+  // Große Formen in ruhigen Passagen: 1 = normal … 0,4 = deutlich kleiner/dunkler (R.calm kommt aus output.js)
+  const calmScale = (R) => 1 - 0.6 * clamp01(R.calm || 0);
   function polygon(ctx, n, r, rot) {
     ctx.beginPath();
     for (let i = 0; i < n; i++) ctx.lineTo(Math.cos(rot + i * TAU / n) * r, Math.sin(rot + i * TAU / n) * r);
@@ -278,14 +280,15 @@
       st.pump *= Math.exp(-dt / 0.16);
       st.rot += st.dir * dt * (0.15 + R.speed * 1.8) * (1 + st.pump);
       const n = 1 + Math.round(R.density * 3);
+      const q = calmScale(R);                             // ruhige Passage: kleiner und dunkler, die Kick holt sie zurück
       room(R, (ctx) => {
         for (let i = n - 1; i >= 0; i--) {
-          const r = 0.46 * (i + 1) / n * (0.8 + 0.35 * st.pump);
+          const r = 0.46 * (i + 1) / n * (0.8 + 0.35 * st.pump) * (q + (1 - q) * st.pump);
           const rot = st.rot * (i % 2 ? -1 : 1) + i * 0.5;
           ctx.strokeStyle = R.pal(st.c + i);
-          const echoes = Math.round(R.trail * 3);         // Nachleuchten = Nachzieh-Kopien
+          const echoes = Math.round(R.trail * 3 * q);     // Nachleuchten = Nachzieh-Kopien
           for (let e = echoes; e >= 0; e--) {
-            ctx.globalAlpha = e ? 0.22 * (1 - e / (echoes + 1)) : 0.65 + 0.35 * st.pump;
+            ctx.globalAlpha = (e ? 0.22 * (1 - e / (echoes + 1)) : 0.65 * q + 0.35 * st.pump);
             ctx.lineWidth = lineW(R);
             polygon(ctx, sides, r, rot - e * 0.09 * st.dir * (i % 2 ? -1 : 1));
             ctx.stroke();
@@ -306,7 +309,8 @@
       st.ph += dt * (0.12 + R.speed * 0.7) * (1 + st.pump * 0.8);
       st.rot += dt * (0.4 + R.speed * 1.5);
       const rings = 1 + Math.round(R.density * 4), dots = 18;
-      const r = Math.min(0.3, N * ASPECT * 0.42) * (0.85 + 0.25 * st.pump);
+      const cs = calmScale(R);
+      const r = Math.min(0.3, N * ASPECT * 0.42) * (0.85 + 0.25 * st.pump) * (cs + (1 - cs) * st.pump);
       const w = L * (0.008 + R.thk * 0.022) * (1 + st.pump * 0.6), tail = L * R.trail * 0.1;
       for (let i = 0; i < rings; i++) {
         const rev = mode === 1 || (mode === 2 && i % 2 === 1);
@@ -379,16 +383,17 @@
       if (a.beat) add(false);
       else if ((a.snare && R.density > 0.35) || st.idle > 1.6) add(true);
       const echoes = 1 + Math.round(R.density * 2);
+      const cs = calmScale(R);                            // ruhige Passage: Ringe bleiben kleiner und schwächer
       room(R, (ctx) => {
         st.list = st.list.filter((q) => {
           q.r += dt * (0.18 + R.speed * 0.9);
-          const reach = 0.75, k = 1 - q.r / reach;
+          const reach = 0.75 * (q.soft ? cs : 1), k = 1 - q.r / reach;
           if (k <= 0) return false;
           ctx.strokeStyle = R.pal(q.c);
           for (let e = 0; e < echoes; e++) {
             const r = q.r - e * (0.05 + R.trail * 0.05);
             if (r <= 0) break;
-            ctx.globalAlpha = (q.soft ? 0.45 : 1) * Math.min(1, k * 1.6) / (1 + e * 1.8);
+            ctx.globalAlpha = (q.soft ? 0.45 * cs : 1) * Math.min(1, k * 1.6) / (1 + e * 1.8);
             ctx.lineWidth = lineW(R) * (e ? 0.8 : 1);
             if (q.ring) { ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); } else polygon(ctx, 4, r * 1.25, 0);
             ctx.stroke();
@@ -497,7 +502,7 @@
     draw(R, st) {
       const { ctx, L, N, dt, a } = R;
       const mode = opt(R, 3);                             // Regenbogen · Rot/Grün/Blau · Palette
-      const set = bright(R, mode === 0) ? VIVID : bright(R, mode === 1) ? ['#ff0000', '#00ff00', '#0000ff'] : null;
+      const set = bright(R, mode === 0) ? VIVID : bright(R, mode === 1) ? ['#ff0000', '#0000ff', '#ffffff'] : null;
       if (a.beat) { st.n++; st.push = 1; if (st.n % 8 === 0 || R.drop) st.dir = -st.dir; }
       const jump = st.push * (1 - Math.exp(-dt / 0.05));  // jede Kick rückt das Muster hart eine Stelle weiter
       st.push -= jump;
@@ -718,6 +723,29 @@
         }
       }
       blit(R, st);
+    },
+  };
+
+  // Ruhe-Punkte: sehr wenige, schwache, stehende Punkte für Breaks. Ab und zu wandert einer langsam an einen neuen Platz.
+  impl.dots = {
+    create: () => ({ list: [] }),
+    draw(R, st) {
+      const { ctx, L, N, dt } = R;
+      const want = Math.round(4 + R.density * 10);
+      const place = (p) => Object.assign(p, { u: 0.04 + rnd() * 0.92, v: Math.floor(rnd() * N), life: 6 + rnd() * 10, a: 0 });
+      if (st.list.length < want) st.list.push(place({ c: st.list.length }));     // einer pro Bild → weiches Einblenden
+      if (st.list.length > want) st.list.length = want;
+      const w = Math.max(1, L * (0.003 + R.thk * 0.008));
+      for (const p of st.list) {
+        p.life -= dt;
+        p.a = p.life > 0 ? Math.min(1, p.a + dt / 1.5) : p.a - dt / 1.5;
+        if (p.a <= 0 && p.life <= 0) place(p);
+        if (p.v >= N) p.v = N - 1;
+        ctx.globalAlpha = 0.3 * clamp01(p.a);
+        ctx.fillStyle = R.pal(p.c);
+        ctx.fillRect(p.u * L - w / 2, p.v, w, 1);
+      }
+      ctx.globalAlpha = 1;
     },
   };
 })();

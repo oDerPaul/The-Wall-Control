@@ -33,6 +33,8 @@
   let autoState = { holdLeft: 0, paused: false };
   let filt = 1;                           // Effekt-Filter, geglättet (MIDI-Fader haben nur 128 Stufen)
   let calmLayer = null, calmMix = 0;      // Decke: Ebene für ruhige Passagen
+  let bright = null;                      // Master-Helligkeit, geglättet → MIDI-Fader dimmen ohne sichtbare Stufen
+  let duck = 0;                           // Decke: Hintergrund tritt zurück, solange Balken-Schüsse laufen
 
   // ------------------------------------------------------------ Helpers
   function setPath(o, p, v) {
@@ -231,13 +233,14 @@
   function updateColors(t, a) {
     pickColors(t, a);
     appColors = colors;
-    appExcl = excl = S.palette === 'custom' ? 2 : SOLO.has(S.palette) ? 1 : 0;
+    const id = window.META.paletteId(S.palette);
+    appExcl = excl = id === 'custom' ? 2 : SOLO.has(id) ? 1 : 0;
     if (N.sync && N.sync.colors) { colors = N.sync.colors; excl = N.sync.exclusive; }
     if (N.dmx && N.dmx.color) { colors = [N.dmx.color]; excl = 2; }
   }
   function pickColors(t, a) {
     if (S.palette === 'custom') { colors = customColors(); return; }
-    const p = PALETTES.find((x) => x.id === S.palette) || PALETTES[0];
+    const p = PALETTES.find((x) => x.id === window.META.paletteId(S.palette)) || PALETTES[0];
     if (p.colors) { colors = p.colors; return; }
     // Auto-Color-Cycle: wechselt im Takt durch die freigegebenen Paletten (keine freigegeben → Farbrad)
     const pool = autoPalettes();
@@ -247,8 +250,9 @@
       colors = q.id === 'custom' ? customColors() : q.colors;
       return;
     }
+    // Farbrad nur als Komplementär-Paar (Rot ↔ Cyan, Blau ↔ Orange …): so treffen Rot und Grün nie aufeinander
     const h = (t * 18 + a.beatCount * 9) % 360;
-    colors = [`hsl(${h},100%,50%)`, `hsl(${(h + 180) % 360},100%,50%)`, `hsl(${(h + 60) % 360},100%,50%)`];
+    colors = [`hsl(${h},100%,50%)`, `hsl(${(h + 180) % 360},100%,50%)`];
   }
 
   async function sendDevices() {
@@ -585,18 +589,25 @@
       palN: colors.length,
       exclusive: isExclusive(),
       mirror: V.mirror,
+      calm: ceil ? calm : 0,        // Decke: große Effekte schrumpfen in ruhigen Passagen (ceiling-presets.js)
     });
     if (prev) renderLayer(prev, R, calm);
     renderLayer(cur, R, calm);
-    // Decke: in ruhigen Passagen auf das gewählte Ruhe-Preset überblenden
-    const calmId = ceil && CEILING.CALM.includes(S.ceiling.breakPreset) ? S.ceiling.breakPreset : '';
-    const wantCalm = calmId && cur.def.id !== calmId && calm > 0.6 ? 1 : 0;
+    // Decke: in ruhigen Passagen auf das gewählte Ruhe-Preset überblenden – oder ganz dunkel werden
+    const brk = ceil ? S.ceiling.breakPreset : '';
+    const calmId = CEILING.CALM.includes(brk) ? brk : '';
+    const toBlack = brk === 'black';
+    const wantCalm = ((calmId && cur.def.id !== calmId) || toBlack) && calm > 0.6 ? 1 : 0;
     calmMix += (wantCalm - calmMix) * (1 - Math.exp(-dt / (wantCalm ? 0.9 : 0.15)));
     const showCalm = !!calmId && calmMix > 0.01;
     if (showCalm) {
       if (!calmLayer || calmLayer.def.id !== calmId) calmLayer = makeLayer(CEILING.PRESETS.findIndex((p) => p.id === calmId));
+      R.calm = 0;                   // das Ruhe-Preset selbst nicht noch einmal drosseln
       renderLayer(calmLayer, R, calm);
     }
+    // Decke: laufende Balken-Schüsse drücken den Hintergrund kurz herunter (schnell runter, weich zurück)
+    const duckTo = ceil ? Ceil.beamLevel : 0;
+    duck += (duckTo - duck) * (1 - Math.exp(-real / (duckTo > duck ? 0.03 : 0.25)));
     const glowV = presetVals(cur.def).glow;
 
     // --- Composite
@@ -607,8 +618,12 @@
     ctx.fillRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = false;
     const bgB = Math.max(0, Math.min(1, (S.master.bgBrightness != null ? S.master.bgBrightness : 1)));
-    const fullA = bgB * (0.15 + 0.85 * Math.pow(filt, 1.3)) * fade * (1 - calm * S.audio.breakDim * 0.5 * (1 - 0.3 * breath));
-    const sceneA = showCalm ? fullA * (1 - calmMix) : fullA;
+    const baseA = bgB * (0.15 + 0.85 * Math.pow(filt, 1.3)) * fade * (1 - 0.6 * duck);
+    const softA = baseA * (1 - calm * S.audio.breakDim * 0.5 * (1 - 0.3 * breath));
+    // Decke: laufende Effekte in ruhigen Passagen deutlich dunkler, damit sie erst mit Beat/Drop wieder präsent sind
+    const ceilCalm = ceil && !CEILING.CALM.includes(cur.def.id);
+    const fullA = ceilCalm ? baseA * (1 - calm * Math.min(0.9, S.audio.breakDim * 1.4)) : softA;
+    const sceneA = showCalm || toBlack ? fullA * (1 - calmMix) : fullA;
     if (prev) {
       ctx.globalAlpha = sceneA * (1 - crossP);
       ctx.drawImage(prev.canvas, 0, 0);
@@ -622,7 +637,7 @@
     }
     if (showCalm) {
       ctx.globalCompositeOperation = 'lighten';
-      ctx.globalAlpha = fullA * calmMix;
+      ctx.globalAlpha = softA * calmMix;
       ctx.drawImage(calmLayer.canvas, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -645,7 +660,7 @@
     if (Clips && !ceil) Clips.draw(ctx, W, H, a, colors[0]);
     if (ceil) {
       stripSpace(ctx);
-      Ceil.draw(ctx, ceil.L, ceil.N, Math.max(1, S.fx.strobeRate || 12));
+      Ceil.draw(ctx, ceil.L, ceil.N, Math.max(1, S.fx.strobeRate || 12), isExclusive());
       if (Room) Room.drawCeiling(ctx, ceil.L, ceil.N, S.room, now);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     } else if (Room) Room.drawWall(ctx, W, H, now);
@@ -686,7 +701,12 @@
     }
 
     // --- Master-Helligkeit & Blackout
-    const dim = 1 - Math.max(0, Math.min(1, S.master.brightness)) * (N.dmx ? N.dmx.dim : 1) * (1 - blackoutEnv);
+    // Geglättet (~40 ms): ein MIDI-Fader hat nur 128 Stufen. Bei 0 landet der Wert exakt auf 0 → reines Schwarz.
+    const briTo = Math.max(0, Math.min(1, +S.master.brightness || 0)) * (N.dmx ? N.dmx.dim : 1);
+    if (bright === null) bright = briTo;
+    bright += (briTo - bright) * (1 - Math.exp(-real / 0.04));
+    if (Math.abs(briTo - bright) < 0.002) bright = briTo;
+    const dim = 1 - bright * (1 - blackoutEnv);
     if (dim > 0.001) {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;

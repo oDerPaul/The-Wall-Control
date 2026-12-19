@@ -1,7 +1,7 @@
 {
   "name": "the-wall-control",
   "productName": "The Wall Control",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Audio-reaktiver Visual-Generator für niedrigauflösende Club-LED-Wände (Spout-Ausgabe für Resolume Arena)",
   "main": "main.js",
   "desktopName": "the-wall-control.desktop",

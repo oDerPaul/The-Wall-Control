@@ -21,18 +21,34 @@
       { id: 'zipper',    name: 'Reißverschluss',     p1: 'Bahnen je Zahn',  p1opts: ['1', '2', '3', '4'] },
       { id: 'helix',     name: 'DNA-Helix',          p1: 'Windungen',       p1opts: ['1', '1,5', '2', '2,5'] },
       // Autoscooter / RGB (bei Einzel- und eigenen Farben gelten immer diese)
-      { id: 'chaser',    name: 'Autoscooter-Chaser', p1: 'Farben',          p1opts: ['Regenbogen', 'Rot · Grün · Blau', 'Palette'] },
-      { id: 'colorpop',  name: 'Color-Pop',          p1: 'Farben',          p1opts: ['Knallbunt', 'Palette'] },
-      { id: 'plasma',    name: 'RGB-Plasma',         p1: 'Farben',          p1opts: ['Regenbogen', 'Palette'] },
+      { id: 'chaser',    name: 'Autoscooter-Chaser', p1: 'Farben',          p1opts: ['Club-Bunt', 'Rot · Blau · Weiß', 'Palette'] },
+      { id: 'colorpop',  name: 'Color-Pop',          p1: 'Farben',          p1opts: ['Club-Bunt', 'Palette'] },
+      { id: 'plasma',    name: 'RGB-Plasma',         p1: 'Farben',          p1opts: ['Club-Bunt', 'Palette'] },
       // Ruhig & Retro
-      { id: 'tetris',    name: 'Decken-Tetris',      p1: 'Farben',          p1opts: ['Palette', 'Knallbunt'] },
+      { id: 'tetris',    name: 'Decken-Tetris',      p1: 'Farben',          p1opts: ['Palette', 'Club-Bunt'] },
       { id: 'snow',      name: 'Schneefall',         p1: 'Richtung',        p1opts: [...DIR2, 'kreuz und quer'] },
       { id: 'flow',      name: 'Ambient-Flow' },
+      { id: 'dots',      name: 'Ruhe-Punkte' },
     ],
-    CALM: ['flow', 'snow', 'tetris'],     // für ruhige Passagen wählbar
+    CALM: ['dots', 'flow', 'snow', 'tetris'],     // Presets, die in ruhigen Passagen übernehmen können
+    // Auswahl „In ruhigen Passagen“: Preset-ID · 'black' = ganz dunkel · '' = Preset läuft gedrosselt weiter
+    BREAK: [
+      ['dots', 'Minimale statische Punkte'], ['black', 'Komplett dunkel (Blackout im Break)'],
+      ['flow', 'Ambient-Flow'], ['snow', 'Schneefall'], ['tetris', 'Decken-Tetris'], ['', '– aus (Preset läuft gedrosselt weiter)'],
+    ],
     SHOT_TYPES: [['beam', 'Balken-Schuss'], ['lightning', 'Gewitter'], ['strips', 'Einzelstreifen-Blitze'], ['strobe', 'Multi-Color-Burst']],
     SHOT_DIRS: [['fwd', 'vorne → hinten'], ['rev', 'hinten → vorne'], ['out', 'Mitte → außen']],
-    SHOTS: [   // Werkseinstellung der 8 Flash-Slots
+    SHOTS: [   // Werkseinstellung der 8 Flash-Slots: gleich verschiedene Farben auf den Pads
+      { name: 'Beam vor',      type: 'beam',      dir: 'fwd', width: 0.25, speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
+      { name: 'Beam Cyan',     type: 'beam',      dir: 'rev', width: 0.25, speed: 0.5,  color: '#00ffff', amount: 0.5, dur: 1 },
+      { name: 'Beam Magenta',  type: 'beam',      dir: 'out', width: 0.2,  speed: 0.5,  color: '#ff00ff', amount: 0.5, dur: 1 },
+      { name: 'Beam weiß',     type: 'beam',      dir: 'fwd', width: 0.12, speed: 0.75, color: 'white',   amount: 0.5, dur: 1 },
+      { name: 'Beam Rot',      type: 'beam',      dir: 'rev', width: 0.25, speed: 0.6,  color: '#ff0000', amount: 0.5, dur: 1 },
+      { name: 'Beam Orange',   type: 'beam',      dir: 'fwd', width: 0.25, speed: 0.6,  color: '#ff6000', amount: 0.5, dur: 1 },
+      { name: 'Beam Blau',     type: 'beam',      dir: 'out', width: 0.3,  speed: 0.4,  color: '#0000ff', amount: 0.5, dur: 1 },
+      { name: 'Gewitter',      type: 'lightning', dir: 'fwd', width: 0.25, speed: 0.5,  color: 'white',   amount: 0.5, dur: 1.2 },
+    ],
+    OLD_SHOTS: [   // Werkseinstellung bis 2.0.1: unveränderte Slots bekommen beim Update die neue Belegung
       { name: 'Beam vor',      type: 'beam',      dir: 'fwd', width: 0.25, speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
       { name: 'Beam zurück',   type: 'beam',      dir: 'rev', width: 0.25, speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
       { name: 'Beam Mitte',    type: 'beam',      dir: 'out', width: 0.2,  speed: 0.5,  color: 'current', amount: 0.5, dur: 1 },
@@ -226,14 +242,16 @@
     ],
     // Nur reine, voll gesättigte Farben – optimal für diskrete RGB-LEDs.
     // colors: null → dynamisch (cycle = Farbrad, custom = eigene Farbauswahl)
+    // Nur harmonische Club-Kombinationen, nie Rot + Grün.
     PALETTES: [
       { id: 'clubred', name: 'Club Red/White',     colors: ['#ff0000', '#ffffff', '#ff0000'] },
       { id: 'cyber',   name: 'Cyber Cyan/Magenta', colors: ['#00ffff', '#ff00ff'] },
-      { id: 'rgb',     name: 'Pure RGB',           colors: ['#ff0000', '#00ff00', '#0000ff'] },
-      { id: 'fire',    name: 'Fire Red/Yellow',    colors: ['#ff0000', '#ffff00', '#ff6000'] },
-      { id: 'toxic',   name: 'Toxic Green/Yellow', colors: ['#00ff00', '#ffff00'] },
+      { id: 'redblue', name: 'Blau/Rot',           colors: ['#0000ff', '#ff0000'] },
+      { id: 'rbw',     name: 'Rot/Blau/Weiß',      colors: ['#ff0000', '#0000ff', '#ffffff'] },
+      { id: 'orblue',  name: 'Orange/Blau',        colors: ['#ff6000', '#0000ff'] },
+      { id: 'violet',  name: 'Magenta/Blau',       colors: ['#ff00ff', '#0000ff'] },
       { id: 'ice',     name: 'Ice Blue/Cyan',      colors: ['#0000ff', '#00ffff', '#ffffff'] },
-      { id: 'sunset',  name: 'Magenta/Yellow',     colors: ['#ff00ff', '#ffff00'] },
+      { id: 'fire',    name: 'Fire Red/Orange',    colors: ['#ff0000', '#ff6000'] },
       { id: 'mono',    name: 'Pure White',         colors: ['#ffffff'] },
       { id: 'red',     name: 'Nur Rot',            colors: ['#ff0000'] },
       { id: 'green',   name: 'Nur Grün',           colors: ['#00ff00'] },
@@ -288,6 +306,28 @@
       },
     ],
   };
+  // ------------------------------------------------------------ Einstellungen älterer Versionen anheben
+  // Bis 2.0.1 vorhandene Paletten → Ersatz (gilt für Einstellungen, Szenen und MIDI-Zuordnungen)
+  META.PALETTE_ALIAS = { rgb: 'rbw', toxic: 'green', sunset: 'cyber' };
+  META.paletteId = (id) => META.PALETTE_ALIAS[id] || id;
+  META.SETTINGS_REV = 2;     // 1 = bis 2.0.1 · 2 = ab 2.0.2
+  // s = schon mit DEFAULTS zusammengeführt, saved = die gespeicherte Datei davor (null = erster Start)
+  META.upgrade = function (s, saved) {
+    const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+    s.palette = META.paletteId(s.palette);
+    if (Array.isArray(s.scenes)) for (const sc of s.scenes) if (isObj(sc) && sc.palette) sc.palette = META.paletteId(sc.palette);
+    if (isObj(s.midi) && Array.isArray(s.midi.mappings)) for (const m of s.midi.mappings) if (isObj(m) && m.action === 'palette') m.arg = META.paletteId(m.arg);
+    const rev = !isObj(saved) || !Object.keys(saved).length ? META.SETTINGS_REV : Number.isFinite(saved.rev) ? saved.rev : 1;
+    if (rev < 2 && isObj(s.ceiling)) {
+      // neue Werkseinstellung für ruhige Passagen; unveränderte Flash-Slots bekommen die bunte Belegung
+      if (s.ceiling.breakPreset === 'flow') s.ceiling.breakPreset = 'dots';
+      const same = (a, b) => isObj(a) && Object.keys(b).every((k) => a[k] === b[k]);
+      if (Array.isArray(s.ceiling.shots)) s.ceiling.shots = s.ceiling.shots.map((x, i) => (CEILING.OLD_SHOTS[i] && same(x, CEILING.OLD_SHOTS[i]) ? { ...CEILING.SHOTS[i] } : x));
+    }
+    s.rev = META.SETTINGS_REV;
+    return s;
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = META;
   else root.META = META;
 })(typeof window !== 'undefined' ? window : globalThis);
