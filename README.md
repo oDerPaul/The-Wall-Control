@@ -232,10 +232,17 @@ Für Decken aus parallelen LED-Streifen, z. B. 24 Streifen à 10 m mit 640 LEDs.
 
 **Presets:** Meteor-Lauflicht, Decken-Equalizer, Quer-Scanner, Decken-Radar, Strip-Gewitter, Riesen-Dreiecke, Punkt-Tunnel,
 Laser-Gitter, Rauten & Ringe, Pfeil-Flug, Reißverschluss, DNA-Helix, Autoscooter-Chaser, Color-Pop, RGB-Plasma,
-Decken-Tetris, Schneefall, Ambient-Flow. Autoscooter-Chaser, Color-Pop und RGB-Plasma laufen ab Werk in knalligem Multicolor;
-ist eine Einzelfarbe wie *Nur Rot* oder eine eigene Farbe gewählt, gilt immer diese.
+Decken-Tetris, Schneefall, Ambient-Flow, Ruhe-Punkte. Autoscooter-Chaser, Color-Pop und RGB-Plasma laufen ab Werk in „Club-Bunt“
+(Cyan, Magenta, Blau, Rot, Weiß – kein Rot neben Grün); ist eine Einzelfarbe wie *Nur Rot* oder eine eigene Farbe gewählt, gilt immer diese.
+
+**Ruhige Passagen (Breaks):** Die Wand läuft ruhig weiter, die Decke wird dunkel und dezent. Unter *In ruhigen Passagen* wählbar:
+**Minimale statische Punkte** (Standard), **Komplett dunkel**, Ambient-Flow, Schneefall, Decken-Tetris oder *aus*. Auch bei *aus* werden
+große Effekte wie die Riesen-Dreiecke im Break deutlich kleiner und dunkler und sind erst mit Beat oder Drop wieder voll da.
+Wie stark, regelt *Ambient-Stärke im Break* im Bereich Audio.
 
 **Decken-Flashes:** 8 frei einstellbare Slots als Touch-Pads und über MIDI (*+ 8 Decken-Flashes*, dann je Zeile *Learn*).
+Ab Werk mit verschiedenen Farben belegt (aktuelle Farbe, Cyan, Magenta, Weiß, Rot, Orange, Blau, Gewitter). Ein Balken-Schuss hat
+einen hellen Kern und einen dunklen Rand, solange er läuft, tritt der Decken-Hintergrund zurück.
 Fünfmal schnell drücken heißt fünf Balken, die alle bis zum Ende laufen. Blackout bricht sie ab.
 
 Logos und Video-Clips gibt es nur im Wand-Modus.
@@ -259,7 +266,7 @@ die Energie. Logo, Clips und Flashes bleiben voll sichtbar. Doppelklick öffnet 
 Verbindet z. B. den PC der LED-Wand mit dem PC der LED-Decke. Nötig ist nur ein gemeinsames lokales Netz, kein Internet.
 **Windows und Linux lassen sich mischen**, z. B. Wand-PC mit Linux und Decken-PC mit Windows.
 
-1. Auf allen Rechnern dieselbe Version von The Wall Control starten und *LAN-Sync* öffnen.
+1. Auf allen Rechnern dieselbe Version von The Wall Control starten und oben **⚙ Setup → LAN-Sync** öffnen.
 2. Einen Rechner auf **Master** stellen, die anderen auf **Slave**. Der Port (6464) muss überall gleich sein.
 3. Fragt die Windows-Firewall, den Zugriff erlauben. Im Club-LAN ohne Internet bitte den [Firewall-Hinweis](#firewall-im-club-lan-ohne-internet) beachten.
 4. Auf dem Slave anhaken, was er übernehmen soll: Farben, Blackout & Flashes, Genre-Profil, Auto-Switch-Impuls
@@ -310,7 +317,7 @@ Effekte, die sichtbar von einer Fläche auf die andere wandern. Auslösen per Qu
 
 ## GrandMA2 / Art-Net
 
-The Wall Control lässt sich wie ein Scheinwerfer mit 10 DMX-Kanälen steuern. Im Bereich *Art-Net / GrandMA2* **Art-Net empfangen**
+The Wall Control lässt sich wie ein Scheinwerfer mit 10 DMX-Kanälen steuern. Unter **⚙ Setup → Art-Net / MA2** **Art-Net empfangen**
 anhaken und Net, Subnet, Universum (jeweils ab 0 gezählt) und Startadresse wie am Pult einstellen. Der Monitor darunter zeigt alle Werte live.
 
 | Kanal | Funktion | Werte |
@@ -360,7 +367,11 @@ anhaken und Net, Subnet, Universum (jeweils ab 0 gezählt) und Startadresse wie 
 - **Presets für den Auto-Switch:** ★ pro Preset, dazu *Alle an* / *Alle aus*. **Paletten für den Auto-Farbwechsel:** ☑ pro Palette.
 - **Logos:** *BASIS*-Logos sind immer in der Rotation, *DJ*-Logos nur, wenn sie per Haken zugeschaltet sind.
   Die Zeile „Rotation:“ zeigt die aktuelle Reihenfolge.
-- **MIDI:** Gerät wählen → *+ Neue Zuordnung* → Aktion wählen → *Learn* → Taste oder Regler am Controller bewegen.
+- **⚙ Setup:** LAN-Sync, Raum-Übergabe, Art-Net / GrandMA2 und MIDI richtet man einmal ein, deshalb liegen sie in einem eigenen Fenster
+  und nicht auf der Hauptseite. Die Punkte **SYNC**, **DMX** und **MIDI** oben zeigen den Zustand (grau = aus, grün = läuft,
+  gelb = wartet, rot = Fehler, Details beim Darüberfahren). Ein Klick darauf öffnet die passende Seite. Die Raum-Übergabe bleibt als Quick-Pads erreichbar.
+- **MIDI:** *⚙ Setup → MIDI* → Gerät wählen → *+ Neue Zuordnung* → Aktion wählen → *Learn* → Taste oder Regler am Controller bewegen.
+  Fader rasten an den Enden ein, *Regler: Master-Helligkeit* dimmt so stufenlos bis ganz schwarz.
 - **Quick-Pads:** *▤ Pads* blendet sie ein und aus, **⚙** passt Blöcke und Breite an.
 
 ## Tipps für den Club-Einsatz

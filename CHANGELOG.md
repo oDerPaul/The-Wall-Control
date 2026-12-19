@@ -3,6 +3,33 @@
 Alle nennenswerten Änderungen an **The Wall Control**. Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.0.2] – 2026-12-19
+
+Feinschliff nach dem ersten Praxistest im Club. Einstellungen aus 2.0.x werden übernommen.
+
+### Geändert
+- **Aufgeräumte Hauptseite:** LAN-Sync, Raum-Übergabe, Art-Net / GrandMA2 und MIDI liegen jetzt im Fenster **⚙ Setup** in der Kopfleiste
+  („Ansicht“ hat das Symbol ◐ bekommen). Die Raum-Übergabe bleibt als Quick-Pad-Block erreichbar, jetzt auch ohne LAN-Sync.
+- **Status-Punkte SYNC · DMX · MIDI** in der Statusleiste: grau = aus, grün = läuft, gelb = wartet, rot = Fehler. Ein Klick öffnet die passende Setup-Seite.
+- **LED-Decke in Breaks dunkel und dezent:** neue Modi **„Minimale statische Punkte“** (neuer Standard) und **„Komplett dunkel“**.
+  Laufende Decken-Effekte, vor allem große Formen wie die Riesen-Dreiecke, Rauten/Ringe und der Punkt-Tunnel, werden in ruhigen Passagen
+  deutlich kleiner und dunkler und sind erst mit Beat oder Drop wieder voll präsent. Neues Decken-Preset *Ruhe-Punkte*.
+  Wer bisher die Werkseinstellung *Ambient-Flow* hatte, bekommt beim Update die Ruhe-Punkte.
+- **Farbpaletten ohne Rot + Grün:** neu *Blau/Rot*, *Rot/Blau/Weiß*, *Orange/Blau*, *Magenta/Blau*; *Fire* ist jetzt Rot/Orange.
+  Entfernt: *Pure RGB* (wird zu Rot/Blau/Weiß), *Toxic Green/Yellow* (wird zu Nur Grün) und *Magenta/Yellow* (wird zu Cyber),
+  auch in Szenen und MIDI-Zuordnungen. Das Farbrad des Auto-Color-Cycle zeigt nur noch Komplementär-Paare.
+  „Knallbunt“ heißt jetzt **Club-Bunt** (Cyan, Magenta, Blau, Rot, Weiß), der Chaser bietet *Rot · Blau · Weiß* statt Rot · Grün · Blau.
+  Neue Farb-Pads: Blau/Rot, Rot/Blau/Weiß, Orange/Blau.
+- **Decken-Flashes prägnanter:** Balken-Schüsse haben einen hellen weißen Kern und einen dunklen Rand, solange ein Flash läuft,
+  tritt der Decken-Hintergrund zurück. Bei Einzel- oder eigenen Farben bleibt der Kern in der Balkenfarbe.
+- **8 Decken-Flash-Slots ab Werk bunt belegt:** aktuelle Farbe, Cyan, Magenta, Weiß, Rot, Orange, Blau, Gewitter.
+  Unveränderte Slots aus 2.0.1 werden beim Update umgestellt, eigene Einstellungen bleiben.
+
+### Verbessert
+- **Master-Helligkeit per MIDI geprüft:** 0 % ist an Wand und Decke reines Schwarz (am Output gemessen). Neu: Fader rasten an den Enden ein
+  (manche Controller senden am Anschlag 1 statt 0 oder 126 statt 127), und die Helligkeit wird weich nachgeführt, sodass die
+  128 MIDI-Stufen beim Dimmen nicht als Sprünge zu sehen sind. Das gilt für alle MIDI-Regler.
+
 ## [2.0.1] – 2026-12-16
 
 ### Behoben
@@ -129,6 +156,7 @@ Erste öffentliche Version als portable Windows-EXE.
 - MIDI-Learn, Touch-Quick-Pads, Szenen, Video-Clips, Live-Verlaufsgraph.
 - Portabler Datenordner `The-Wall-Control-Data` neben der EXE.
 
+[2.0.2]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v2.0.2
 [2.0.1]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v2.0.1
 [2.0.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v2.0.0
 [1.1.0]: https://github.com/oDerPaul/The-Wall-Control/releases/tag/v1.1.0

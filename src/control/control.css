@@ -484,3 +484,15 @@ main.dragging .zone, main.dragging .col { outline: 1px dashed var(--btnl); outli
 #shotList .shot .fire b { margin-right: 5px; font-size: 10px; }
 #shotList .shot .top > button:last-child { padding: 0; border-radius: 0 6px 6px 0; border-left: none; }
 #shotList .shot:has(> :nth-child(2)) { grid-column: 1 / -1; border: 1px solid var(--acc); border-radius: 8px; padding: 6px; background: var(--box); }
+
+/* ================= v2.0.2: Einstellungen / Setup (selten genutzte Bereiche) + Status-Punkte ================= */
+.setup { width: 560px; max-width: calc(100vw - 28px); }
+.setup #suTabs button.on { background: var(--acc); color: #000; border-color: var(--acc); font-weight: 700; }
+.setup > section.card { background: none; border: none; padding: 0; }
+.setup > section.card > h2 { font-size: 14px; }
+#netChips { cursor: pointer; }
+#netChips span { display: inline-flex; align-items: center; gap: 5px; letter-spacing: 1px; font-weight: 700; }
+#netChips span::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.45; }
+#netChips span.ok::before, #netChips span.warn::before, #netChips span.err::before { opacity: 1; }
+#netChips span.off { opacity: 0.6; }
+#netChips span.hit::before { background: #fff; opacity: 1; box-shadow: 0 0 6px #fff; }

@@ -3,6 +3,7 @@
 const META = typeof module !== 'undefined' && module.exports ? require('./meta.js') : root.META;
 
 const DEFAULTS = {
+  rev: META.SETTINGS_REV,     // Stand der gespeicherten Einstellungen (META.upgrade)
   audio: {
     deviceId: '__loopback__', // '__loopback__' = Windows System-Sound, '__none__' = aus, sonst Geräte-ID
     gain: 0,                  // Empfindlichkeit in dB (-24 … +24)
@@ -42,9 +43,9 @@ const DEFAULTS = {
     orient: 'h',              // Streifen im Signal: 'h' waagerecht | 'v' senkrecht
     flip: false,              // vorne/hinten tauschen
     preset: 'comet',
-    auto: { flow: false, snow: false, tetris: false },   // Auto-Switch je Preset-ID (fehlt = an)
+    auto: { flow: false, snow: false, tetris: false, dots: false },   // Auto-Switch je Preset-ID (fehlt = an)
     presetCfg: {},            // eigene Werte je Preset wie visual.presetCfg
-    breakPreset: 'flow',      // in ruhigen Passagen darauf überblenden ('' = aus)
+    breakPreset: 'dots',      // ruhige Passagen: Preset-ID, 'black' = ganz dunkel, '' = Preset läuft gedrosselt weiter (META.CEILING.BREAK)
     beamWidth: 1,             // Faktor auf die Stärke aller Balken-Schüsse (Fader)
     beamSpeed: 1,             // Faktor auf das Tempo aller Balken-Schüsse (Fader)
     shots: META.CEILING.SHOTS.map((s) => ({ ...s })),

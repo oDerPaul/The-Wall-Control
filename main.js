@@ -109,7 +109,7 @@ function loadSettings() {
   try {
     saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
   } catch (_) { /* erste Ausführung */ }
-  const s = deepMerge(clone(DEFAULTS), saved);
+  const s = META.upgrade(deepMerge(clone(DEFAULTS), saved), saved);
   // Favoritenliste an Preset-Anzahl anpassen
   const n = META.PRESETS.length;
   s.visual.favorites = Array.from({ length: n }, (_, i) =>
