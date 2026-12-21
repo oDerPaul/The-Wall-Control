@@ -4,6 +4,8 @@
 // Jeder Teilnehmer schickt regelmäßig seinen vollen Zustand, der Master zehnmal pro Sekunde. Geht ein Paket verloren,
 // steht alles Nötige im nächsten. Änderungen (Flashes, Blackout) gehen sofort raus und werden zweimal wiederholt.
 // Ereignisse (Raum-Übergabe, Beat, Wechsel) hängen 300 ms lang an jedem Paket und werden beim Empfänger nur einmal ausgelöst.
+// Der Master schickt außerdem ~50× pro Sekunde ein kleines Audio-Paket (Pegel, Kick-Zähler, BPM) ohne Paketnummer:
+// Es läuft neben den Zustandspaketen her und wird nur von bekannten Partnern angenommen.
 
 const dgram = require('dgram');
 const os = require('os');
@@ -28,7 +30,7 @@ function broadcasts() {
 }
 
 class LanSync {
-  // cb.body() → Inhalt für das nächste Paket · cb.packet(peer, msg) · cb.event(ev, alterMs, peer)
+  // cb.body() → Inhalt für das nächste Paket · cb.packet(peer, msg) · cb.event(ev, alterMs, peer) · cb.audio(peer, daten)
   constructor(cb) {
     this.cb = cb;
     this.sock = null;
@@ -103,6 +105,13 @@ class LanSync {
     if (!to.length) this.sendError = 'Keine Netzwerkverbindung gefunden.';
     for (const ip of to) this.sock.send(buf, this.cfg.port, ip, (e) => { this.sendError = e ? `Senden an ${ip} nicht möglich (${e.code || e.message}).` : ''; });
   }
+  // Audio-Daten des Masters: klein, häufig, ohne Wiederholung (das nächste Paket folgt nach 20 ms)
+  sendAudio(au) {
+    if (!this.ready || !this.addrs) return;
+    const buf = Buffer.from(JSON.stringify({ a: MAGIC, v: VERSION, id: this.id, r: 'm', au }));
+    const to = this.cfg.target ? this.cfg.target.split(', ') : this.addrs;
+    for (const ip of to) this.sock.send(buf, this.cfg.port, ip, () => {});
+  }
   // sofort, mit Wiederholungen gegen Paketverlust
   urgent() {
     this.send();
@@ -122,6 +131,11 @@ class LanSync {
     if (!m || m.a !== MAGIC || typeof m.id !== 'string' || m.id.length > 40 || m.id === this.id) return;
     const now = Date.now();
     if (m.v !== VERSION) { this.mismatch = now; return; }
+    if (m.au && typeof m.au === 'object') {
+      const q = this.peers.get(m.id);
+      if (q && this.cb.audio) this.cb.audio(q, m.au);
+      return;
+    }
     const role = m.r === 'm' ? 'master' : 'slave', surface = m.sf === 'ceiling' ? 'ceiling' : 'wall';
     let p = this.peers.get(m.id);
     if (!p) {

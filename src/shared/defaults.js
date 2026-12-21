@@ -8,7 +8,7 @@ const DEFAULTS = {
     deviceId: '__loopback__', // '__loopback__' = Windows System-Sound, '__none__' = aus, sonst Geräte-ID
     gain: 0,                  // Empfindlichkeit in dB (-24 … +24)
     autoGain: true,
-    beatThreshold: 1.6,       // Bass-Energie-Verhältnis für Beat-Erkennung
+    kickSens: 50,             // Kick-Empfindlichkeit 0…100 (Anstieg im Kick-Band gegen den gleitenden Mittelwert)
     snareThreshold: 1.75,     // Mitten-Energie-Verhältnis für Snare-Erkennung
     attack: 0.7,              // 0 = weich, 1 = sofort
     smoothing: 0.5,           // Decay Mitten/Höhen (höher = länger)
@@ -82,7 +82,7 @@ const DEFAULTS = {
     pad: {          // Touch-Quick-Pad-Sidebar
       open: true,
       width: 380,
-      blocks: { flashes: true, clips: true, room: true, latch: true, colors: true, scenes: true, presets: true },
+      blocks: { flashes: true, clips: true, room: true, latch: true, wash: true, colors: true, scenes: true, presets: true },
     },
     view: { zoom: 1, theme: 'blue', clock: false, cpu: true, lock: false },   // Ansicht des Control-Fensters
     layout: null,   // eigene Anordnung und Höhen der Bereiche (siehe src/control/layout.js)
@@ -143,6 +143,8 @@ const DEFAULTS = {
   fx: {
     strobeRate: 12,         // Hz für Full-Strobe
     strobeColor: 'white',   // 'white' | 'palette'
+    cutMs: 120,             // Beat-Cut: so lange ist das Bild nach jeder Kick schwarz (ms)
+    cutSoft: false,         // Beat-Cut: false = hart zurück · true = weich wieder einblenden
   },
   midi: {
     input: 'all',     // 'all' oder Geräte-ID
@@ -152,6 +154,9 @@ const DEFAULTS = {
   sync: META.NET.cleanSync({}),       // LAN-Sync: role 'off' | 'master' | 'slave'
   artnet: META.NET.cleanArtnet({}),   // Art-Net-Empfang (GrandMA2)
   room: META.ROOM.clean({}),          // Raum-Übergabe Wand ↔ Decke, gilt für beide Rechner
+  pixmap: META.PIXMAP.clean({}),      // Art-Net-Ausgang der LED-Decke (Controller, Ports, Segmente)
+  wash: META.WASH.clean({}),          // Putzlicht & Dauerfarben: Fade-Zeit, Helligkeit, Farben
+  countdown: META.COUNTDOWN.clean({}), // Countdown (z. B. Silvester): Zielzeit, Nachricht, Darstellung
   scenes: Array.from({ length: META.SCENE_SLOTS }, () => null),
   master: {
     brightness: 0.85,       // Gesamtausgabe
@@ -159,6 +164,8 @@ const DEFAULTS = {
     logoBrightness: 1,      // nur Logo
     filter: 1,              // Effekt-Filter wie am DJ-Mixer: 1 = offen, 0 = Visual ausgedünnt, schmal und dunkel
     blackout: false,
+    wash: '',               // Putzlicht / Dauerfarbe: '' | 'clean' | 'c1' | 'c2' (wird nie gespeichert gestartet)
+    cdTest: 0,              // Countdown-Test: Startzeit (ms) oder 0 (wird nie gespeichert gestartet)
   },
   output: {
     renderScale: 0.5,
@@ -166,6 +173,8 @@ const DEFAULTS = {
     fpsCap: 60,
     alwaysOnTop: false,
     bounds: null,   // { x, y, width, height }
+    anchor: null,   // Monitor (Display-ID), auf dem das Output-Fenster verankert ist („Vollbild auf Monitor“), sonst null
+    dnd: true,      // Linux: „Nicht stören“, solange verankert
     // Native Spout-Ausgabe für Resolume (nur Windows): ersetzt das sichtbare Output-Fenster
     spout: { enabled: false, name: 'The Wall Control', width: 1920, height: 1080, preview: true },
   },

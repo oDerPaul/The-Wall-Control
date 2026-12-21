@@ -64,6 +64,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: LAN-Sync unter Linux testen
         run: node scripts/test-lansync.js
+      - name: Art-Net-Ausgang unter Linux testen
+        run: node scripts/test-pixmap.js
       - name: AppImage bauen (x64 + arm64)
         run: npx electron-builder --linux AppImage --x64 --arm64 --publish never
       - uses: actions/upload-artifact@v7

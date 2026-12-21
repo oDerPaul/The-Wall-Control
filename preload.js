@@ -18,6 +18,11 @@ contextBridge.exposeInMainWorld('bridge', {
   onSys: (fn) => ipcRenderer.on('sys', (_e, d) => fn(d)),
   onNetScene: (fn) => ipcRenderer.on('net:scene', (_e, i) => fn(i)),
 
+  // Art-Net-Ausgang der Decke: Bild vom Output, Testmuster und Zustand fürs Control
+  pixels: (data, w, h) => ipcRenderer.send('pix', data, w, h),
+  pixTest: (t) => ipcRenderer.send('pix:test', t),
+  onPixInfo: (fn) => ipcRenderer.on('pixmap:info', (_e, d) => fn(d)),
+
   pickLogos: () => ipcRenderer.invoke('logo:pick'),
   pickVideos: () => ipcRenderer.invoke('video:pick'),
   pickClips: () => ipcRenderer.invoke('clip:pick'),
@@ -28,4 +33,5 @@ contextBridge.exposeInMainWorld('bridge', {
   onSpoutInfo: (fn) => ipcRenderer.on('spout:info', (_e, d) => fn(d)),
   onSpoutPreview: (fn) => ipcRenderer.on('spout:preview', (_e, f) => fn(f)),
   win: (action, arg) => ipcRenderer.send('win', action, arg),
+  onAnchor: (fn) => ipcRenderer.on('out:anchor', (_e, d) => fn(d)),
 });

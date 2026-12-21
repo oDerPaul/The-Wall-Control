@@ -150,6 +150,9 @@
       port: int(s.port, 1024, 65535, 6464),
       target: ipList(s.target).slice(0, 8).join(', '),
       colors: s.colors !== false, flashes: s.flashes !== false, genre: s.genre !== false, auto: !!s.auto, beat: !!s.beat,
+      audio: !!s.audio,          // Slave: Pegel und Kicks komplett vom Master (für Rechner ohne eigenes Audiosignal)
+      wash: s.wash !== false,    // Slave: Putzlicht und Dauerfarben des Masters übernehmen
+      countdown: s.countdown !== false,   // Slave: Countdown (inkl. Test) läuft nach der Uhr des Masters
     }),
     cleanArtnet: (a) => ({
       on: !!a.on,
@@ -158,6 +161,102 @@
       source: ipList(a.source)[0] || '',
       forward: a.forward !== false,
     }),
+  };
+
+  // ------------------------------------------------------------ Art-Net-Ausgang für die LED-Decke (Pixel-Map, nur Desktop)
+  // Jeder Controller hat Ports, jeder Port eine geordnete Liste von Segmenten: Bahn s (1…N), LED von → bis (1…L).
+  // von > bis = rückwärts. Die Pixel eines Ports werden in dieser Reihenfolge auf die DMX-Universen verteilt.
+  const ORDERS = ['RGB', 'GRB', 'BRG', 'BGR', 'RBG', 'GBR'];
+  const PIXMAP = {
+    ORDERS,
+    FPS: [30, 33, 40, 44],
+    MAX_CTRLS: 8, MAX_PORTS: 16, MAX_SEGS: 8,
+    cleanSeg: (g) => ({ s: int(g && g.s, 1, 64, 1), a: int(g && g.a, 1, 4096, 1), b: int(g && g.b, 1, 4096, 1) }),
+    cleanCtrl(c, i) {
+      c = c && typeof c === 'object' ? c : {};
+      const ports = Array.isArray(c.ports) ? c.ports.slice(0, PIXMAP.MAX_PORTS) : [];
+      return {
+        name: String(c.name || `Controller ${i + 1}`).slice(0, 32),
+        on: c.on !== false,
+        ip: ipList(c.ip)[0] || '',
+        order: ORDERS.includes(c.order) ? c.order : 'GRB',
+        net: int(c.net, 0, 127, 0), subnet: int(c.subnet, 0, 15, 0), universe: int(c.universe, 0, 15, 0),
+        uniMode: c.uniMode === 'flow' ? 'flow' : 'port',   // 'port' = jeder Port beginnt ein neues Universum · 'flow' = fortlaufend
+        perPort: int(c.perPort, 0, 64, 0),                 // feste Universen je Port (0 = so viele wie nötig)
+        chans: +c.chans === 512 ? 512 : 510,               // 510 = 170 ganze Pixel je Universum · 512 = Kanäle lückenlos
+        ports: ports.map((p) => ({ segs: (p && Array.isArray(p.segs) ? p.segs : []).slice(0, PIXMAP.MAX_SEGS).map(PIXMAP.cleanSeg) })),
+      };
+    },
+    clean: (m) => {
+      m = m && typeof m === 'object' ? m : {};
+      return {
+        on: !!m.on,
+        fps: PIXMAP.FPS.includes(+m.fps) ? +m.fps : 40,
+        ctrls: (Array.isArray(m.ctrls) ? m.ctrls : []).slice(0, PIXMAP.MAX_CTRLS).map(PIXMAP.cleanCtrl),
+      };
+    },
+    // Vorlage „1,5 Bahnen je Port“: je 3 Bahnen auf 2 Ports, im Zickzack (vorne = LED 1)
+    //   ungerader Port: Bahn A ganz (vorne → hinten), dann Bahn B hintere Hälfte (hinten → Mitte)
+    //   gerader Port:   Bahn B vordere Hälfte (Mitte → vorne), dann Bahn C ganz (vorne → hinten)
+    // keep: bisherige Controller – Name, IP, Universum und Farbreihenfolge bleiben erhalten
+    template(N, L, nCtrls, keep) {
+      const per = Math.ceil(N / nCtrls), half = Math.floor(L / 2);
+      return Array.from({ length: nCtrls }, (_, c) => {
+        const first = c * per, ports = [];
+        for (let s = first; s < Math.min(N, first + per); s += 3) {
+          const A = s + 1, B = s + 2, C = s + 3, end = Math.min(N, first + per);
+          if (B > end) { ports.push({ segs: [{ s: A, a: 1, b: L }] }); break; }
+          ports.push({ segs: [{ s: A, a: 1, b: L }, { s: B, a: L, b: half + 1 }] });
+          ports.push({ segs: C > end ? [{ s: B, a: half, b: 1 }] : [{ s: B, a: half, b: 1 }, { s: C, a: 1, b: L }] });
+        }
+        return PIXMAP.cleanCtrl({ ...((keep && keep[c]) || {}), name: (keep && keep[c] && keep[c].name) || `Controller ${c + 1}`, ports }, c);
+      });
+    },
+    segLen: (g) => Math.abs(g.b - g.a) + 1,
+    addr: (c) => (c.net << 8) | (c.subnet << 4) | c.universe,
+    uniName: (u) => `${u >> 8}.${(u >> 4) & 15}.${u & 15}`,
+    // Aufteilung eines Controllers: je Port Pixel, erstes Universum, Startkanal, Anzahl Universen
+    layout(c, L, N) {
+      const base = PIXMAP.addr(c), ch = c.chans, ports = [], warn = [];
+      let uni = 0, chan = 0;          // uni: nächstes freies Universum (je Port) · chan: nächster freier Kanal (fortlaufend)
+      c.ports.forEach((p, k) => {
+        const px = p.segs.reduce((n, g) => n + PIXMAP.segLen(g), 0);
+        for (const g of p.segs) {
+          if (g.s > N) warn.push(`Port ${k + 1}: Bahn ${g.s} gibt es nicht (nur ${N}).`);
+          if (Math.max(g.a, g.b) > L) warn.push(`Port ${k + 1}: LED ${Math.max(g.a, g.b)} liegt hinter dem Bahn-Ende (${L} LEDs).`);
+        }
+        const start = c.uniMode === 'flow' ? { uni: Math.floor(chan / ch), off: chan % ch }
+          : { uni: c.perPort ? k * c.perPort : uni, off: 0 };
+        const count = px ? Math.ceil((start.off + px * 3) / ch) : 0;
+        if (c.uniMode !== 'flow' && c.perPort && count > c.perPort) warn.push(`Port ${k + 1} braucht ${count} Universen, vorgesehen sind nur ${c.perPort}.`);
+        ports.push({ px, uni: base + start.uni, off: start.off, count });
+        if (c.uniMode === 'flow') chan = start.uni * ch + start.off + px * 3;
+        else uni = Math.max(uni, start.uni + count);
+      });
+      const unis = new Set();
+      for (const p of ports) for (let u = 0; u < p.count; u++) unis.add(p.uni + u);
+      const list = [...unis].sort((a, b) => a - b);
+      return { ports, list, first: list.length ? list[0] : base, last: list.length ? list[list.length - 1] : base, universes: list.length,
+        px: ports.reduce((n, p) => n + p.px, 0), warn, over: list.length > 0 && list[list.length - 1] > 32767 };
+    },
+    // Universen, die zwei Controller an dieselbe IP schicken würden
+    clashes(ctrls, L, N) {
+      const seen = new Map(), pairs = new Map();
+      ctrls.forEach((c, i) => {
+        if (!c.on || !c.ip) return;
+        for (const u of PIXMAP.layout(c, L, N).list) {
+          const key = c.ip + '/' + u, j = seen.get(key);
+          if (j !== undefined && j !== i) {
+            const k = j + ':' + i, p = pairs.get(k) || { j, i, ip: c.ip, from: u, to: u, n: 0 };
+            p.to = u; p.n++;
+            pairs.set(k, p);
+          }
+          seen.set(key, i);
+        }
+      });
+      return [...pairs.values()].map((p) => `${ctrls[p.j].name} und ${ctrls[p.i].name} senden beide ${p.n === 1 ? 'Universum ' + PIXMAP.uniName(p.from)
+        : `${p.n} Universen (${PIXMAP.uniName(p.from)}–${PIXMAP.uniName(p.to)})`} an ${p.ip}. Start-Universum ändern.`);
+    },
   };
 
   // ------------------------------------------------------------ Raum-Übergabe Wand ↔ Decke
@@ -186,11 +285,97 @@
     },
   };
 
+  // ------------------------------------------------------------ Putzlicht & Dauerfarben
+  const WASH = {
+    IDS: ['clean', 'c1', 'c2'],
+    clean: (w) => {
+      w = w && typeof w === 'object' ? w : {};
+      const col = (c, d) => ({ name: String((c && c.name) || d.name).slice(0, 20), hex: /^#[0-9a-f]{6}$/i.test((c && c.hex) || '') ? c.hex.toLowerCase() : d.hex });
+      const cs = Array.isArray(w.colors) ? w.colors : [];
+      return {
+        fade: num(w.fade, 0.5, 10, 4),          // Sekunden Ein- und Ausblenden
+        level: num(w.level, 0.1, 1, 1),         // Helligkeit des Putzlichts (Netzteile!)
+        colors: [col(cs[0], { name: 'Warmweiß', hex: '#ffb46b' }), col(cs[1], { name: 'Blau', hex: '#0000ff' })],
+      };
+    },
+    // aktive Farbe: 'clean' = Weiß, 'c1'/'c2' = Dauerfarben
+    hex: (id, w) => (id === 'clean' ? '#ffffff' : id === 'c1' ? w.colors[0].hex : id === 'c2' ? w.colors[1].hex : ''),
+  };
+
+  // ------------------------------------------------------------ Countdown (z. B. Silvester)
+  // Zielzeit in Ortszeit des Rechners als 'JJJJ-MM-TTTHH:MM:SS'. Ablauf: aus → zählt (ab dem Anzeige-Fenster) → Final Screen
+  // (Nachricht + Feier, hold Sekunden) → aus. Der Test zählt von 15 herunter (15–11 am gewählten Platz, dann wie echt) und
+  // zeigt danach 6 s die Nachricht – ohne Zielzeit oder „scharf“ zu ändern.
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const COUNTDOWN = {
+    SHOW: [[10, 'die letzten 10 s'], [30, 'die letzten 30 s'], [60, 'die letzten 60 s'], [300, 'die letzten 5 min'], [600, 'die letzten 10 min'],
+      [3600, 'die letzte Stunde'], [0, 'sofort (solange scharf)']],
+    ANCHORS: [['tl', 'Oben links', 0, 0], ['tc', 'Oben Mitte', 0.5, 0], ['tr', 'Oben rechts', 1, 0], ['c', 'Mitte', 0.5, 0.5],
+      ['bl', 'Unten links', 0, 1], ['bc', 'Unten Mitte', 0.5, 1], ['br', 'Unten rechts', 1, 1]],
+    TEST_FROM: 15, TEST_HOLD: 6,
+    // nächster Jahreswechsel ab jetzt
+    newYear(now = Date.now()) { return `${new Date(now).getFullYear() + 1}-01-01T00:00:00`; },
+    time(at) {
+      const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?$/.exec(at || '');
+      if (!m) return NaN;
+      const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+      return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d.getTime() : NaN;
+    },
+    format(ms) {
+      const d = new Date(ms);
+      return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    },
+    // Restzeit als Anzeige: 1:02:03 · 4:59 · 42
+    clock(sec) {
+      const s = Math.max(0, Math.ceil(sec - 1e-6));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+      return h ? `${h}:${pad2(m)}:${pad2(r)}` : m ? `${m}:${pad2(r)}` : String(r);
+    },
+    clean(c) {
+      c = c && typeof c === 'object' ? c : {};
+      let at = typeof c.at === 'string' ? c.at.slice(0, 19) : '';
+      if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(at)) at += ':00';
+      if (!Number.isFinite(COUNTDOWN.time(at))) at = COUNTDOWN.newYear();
+      const text = typeof c.text === 'string' ? c.text : 'HAPPY NEW YEAR\n' + at.slice(0, 4);
+      return {
+        armed: !!c.armed,
+        at,
+        show: COUNTDOWN.SHOW.some(([v]) => v === +c.show) ? +c.show : 60,
+        text: text.replace(/\r/g, '').split('\n').slice(0, 4).map((l) => l.slice(0, 40)).join('\n'),
+        hold: int(c.hold, 5, 120, 20),        // Sekunden Final Screen im Echtbetrieb
+        look: c.look === 'white' ? 'white' : 'palette',
+        // LED-Wand während des Zählens
+        mode: c.mode === 'cycle' ? 'cycle' : 'fixed',
+        size: num(c.size, 0.08, 1, 0.3),      // Anteil der Bildhöhe
+        x: num(c.x, 0, 1, 0.5), y: num(c.y, 0, 1, 0),
+        backdrop: c.backdrop !== false,
+        every: int(c.every, 10, 300, 30), dur: int(c.dur, 2, 30, 6),
+        bigLast: c.bigLast !== false,         // letzte 10 s groß in die Mitte
+      };
+    },
+    testOn: (testAt, now) => testAt > 0 && now >= testAt && now - testAt < (COUNTDOWN.TEST_FROM + COUNTDOWN.TEST_HOLD) * 1000,
+    // c = bereinigte Einstellungen, target/now/testAt in derselben Uhr (ms)
+    state(c, target, now, testAt) {
+      if (COUNTDOWN.testOn(testAt, now)) {
+        const el = (now - testAt) / 1000, z = COUNTDOWN.TEST_FROM;
+        return el < z ? { phase: 'count', rem: z - el, test: true } : { phase: 'final', since: el - z, hold: COUNTDOWN.TEST_HOLD, test: true };
+      }
+      if (!c.armed || !Number.isFinite(target)) return { phase: 'off', rem: NaN };
+      const rem = (target - now) / 1000;
+      if (rem > 0) return { phase: c.show === 0 || rem <= c.show ? 'count' : 'wait', rem };
+      if (-rem < c.hold) return { phase: 'final', since: -rem, hold: c.hold, rem };
+      return { phase: 'over', rem };
+    },
+  };
+
   const META = {
     CLIPS,
     NET,
     ROOM,
     CEILING,
+    PIXMAP,
+    WASH,
+    COUNTDOWN,
     PRESETS: [
       { id: 'eq',         name: 'Balken-Equalizer' },
       { id: 'scanner',    name: 'Laser-Scanner' },
@@ -278,30 +463,30 @@
     GENRES: [
       {
         id: 'universal', name: 'Universal', bpm: [70, 180],
-        audio: { attack: 0.7, smoothing: 0.5, bassRelease: 0.5, beatThreshold: 1.6, snareThreshold: 1.75, beatDecay: 160, minBeatMs: 220, snareWeight: 0.3 },
+        audio: { attack: 0.7, smoothing: 0.5, bassRelease: 0.5, kickSens: 50, snareThreshold: 1.75, beatDecay: 160, minBeatMs: 220, snareWeight: 0.3 },
         dyn: { trails: 0.3, bounceSpeed: 0.5 },
-        fav: { speed: 0.5, trails: 0.3, beatThreshold: 1.6 },
+        fav: { speed: 0.5, trails: 0.3, kickSens: 50 },
         favorites: null, // alle
       },
       {
         id: 'tekk', name: 'Tekk / Hardtekk', bpm: [140, 200],
-        audio: { attack: 1.0, smoothing: 0.12, bassRelease: 0.08, beatThreshold: 1.5, snareThreshold: 2.3, beatDecay: 85, minBeatMs: 250, snareWeight: 0.15 },
+        audio: { attack: 1.0, smoothing: 0.12, bassRelease: 0.08, kickSens: 55, snareThreshold: 2.3, beatDecay: 85, minBeatMs: 250, snareWeight: 0.15 },
         dyn: { trails: 0.06, bounceSpeed: 0.95 },
-        fav: { speed: 0.75, trails: 0.06, beatThreshold: 1.5 },
+        fav: { speed: 0.75, trails: 0.06, kickSens: 55 },
         favorites: ['eq', 'strobe', 'grid', 'rings', 'burst', 'frames', 'blocks', 'glitch', 'scanner', 'cube', 'laserfan', 'dotmatrix'],
       },
       {
         id: 'techno', name: 'Techno', bpm: [118, 152],
-        audio: { attack: 0.8, smoothing: 0.45, bassRelease: 0.4, beatThreshold: 1.6, snareThreshold: 2.0, beatDecay: 150, minBeatMs: 300, snareWeight: 0.2 },
+        audio: { attack: 0.8, smoothing: 0.45, bassRelease: 0.4, kickSens: 50, snareThreshold: 2.0, beatDecay: 150, minBeatMs: 300, snareWeight: 0.2 },
         dyn: { trails: 0.35, bounceSpeed: 0.5 },
-        fav: { speed: 0.42, trails: 0.38, beatThreshold: 1.6 },
+        fav: { speed: 0.42, trails: 0.38, kickSens: 50 },
         favorites: ['retro', 'frames', 'scope', 'rings', 'radar', 'wavetunnel', 'kaleido', 'synthwave', 'dualeq', 'scanner', 'cube', 'laserfan', 'lissajous', 'hexgrid'],
       },
       {
         id: 'dnb', name: 'Drum & Bass', bpm: [160, 185],
-        audio: { attack: 0.95, smoothing: 0.22, bassRelease: 0.8, beatThreshold: 1.75, snareThreshold: 1.35, beatDecay: 110, minBeatMs: 180, snareWeight: 0.9 },
+        audio: { attack: 0.95, smoothing: 0.22, bassRelease: 0.8, kickSens: 45, snareThreshold: 1.35, beatDecay: 110, minBeatMs: 180, snareWeight: 0.9 },
         dyn: { trails: 0.18, bounceSpeed: 0.75 },
-        fav: { speed: 0.7, trails: 0.18, beatThreshold: 1.75 },
+        fav: { speed: 0.7, trails: 0.18, kickSens: 45 },
         favorites: ['glitch', 'scanner', 'rain', 'dualeq', 'strobe', 'scope', 'burst', 'starfield', 'kaleido', 'grid', 'lissajous', 'dotmatrix', 'hexgrid'],
       },
     ],
@@ -310,7 +495,7 @@
   // Bis 2.0.1 vorhandene Paletten → Ersatz (gilt für Einstellungen, Szenen und MIDI-Zuordnungen)
   META.PALETTE_ALIAS = { rgb: 'rbw', toxic: 'green', sunset: 'cyber' };
   META.paletteId = (id) => META.PALETTE_ALIAS[id] || id;
-  META.SETTINGS_REV = 2;     // 1 = bis 2.0.1 · 2 = ab 2.0.2
+  META.SETTINGS_REV = 3;     // 1 = bis 2.0.1 · 2 = 2.0.2 · 3 = ab 2.1.0
   // s = schon mit DEFAULTS zusammengeführt, saved = die gespeicherte Datei davor (null = erster Start)
   META.upgrade = function (s, saved) {
     const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -323,6 +508,12 @@
       if (s.ceiling.breakPreset === 'flow') s.ceiling.breakPreset = 'dots';
       const same = (a, b) => isObj(a) && Object.keys(b).every((k) => a[k] === b[k]);
       if (Array.isArray(s.ceiling.shots)) s.ceiling.shots = s.ceiling.shots.map((x, i) => (CEILING.OLD_SHOTS[i] && same(x, CEILING.OLD_SHOTS[i]) ? { ...CEILING.SHOTS[i] } : x));
+    }
+    if (rev < 3 && isObj(s.audio)) {
+      // neue Kick-Erkennung mit eigener Skala: Die alte Kick-Schwelle passt nicht mehr → Werkseinstellung des Genres
+      const g = META.GENRES.find((x) => x.id === s.audio.genre) || META.GENRES[0];
+      s.audio.kickSens = g.audio.kickSens;
+      delete s.audio.beatThreshold;
     }
     s.rev = META.SETTINGS_REV;
     return s;

@@ -12,8 +12,11 @@ const { NET, ROOM } = META;
 const TICK_MS = 50;
 const MASTER_MS = 100;        // Master bzw. wer GrandMA-Werte weitergibt: 10 Pakete pro Sekunde
 const SLAVE_MS = 500;
-const SYNC_FLASHES = ['strobe', 'strobeWhite', 'strobeColor', 'beatFlash', 'rgbBurst', 'blackoutFlash'];
+const SYNC_FLASHES = ['strobe', 'strobeWhite', 'strobeColor', 'beatFlash', 'rgbBurst', 'blackoutFlash', 'beatCut'];
+const AUDIO_MS = 1000;         // so lange gelten die Audio-Daten des Masters als „kommen an“
 const COLOR = /^(#[0-9a-f]{6}|hsl\([\d.]{1,12},100%,50%\))$/i;
+const HEX = /^#[0-9a-f]{6}$/i;
+const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo);
 const cleanColors = (l) => (Array.isArray(l) ? l.slice(0, 8).filter((c) => COLOR.test(c)) : []);
 const isRoom = (t) => ROOM.TYPES.some(([k]) => k === t);
 
@@ -34,7 +37,10 @@ class Net {
       body: () => this.body(),
       packet: (p, m) => this.packet(p, m),
       event: (e, age, p) => this.event(e, age, p),
+      audio: (p, au) => this.audio(p, au),
     });
+    this.audioAt = 0;               // letztes Audio-Paket vom Master
+    this.clk = [];                  // Uhr-Vergleich mit dem Master: [Empfangszeit, Master-Uhr − eigene Uhr]
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
 
@@ -55,7 +61,7 @@ class Net {
       if (p === 'palette' || p.startsWith('customColors')) m.colors = null;
       if (p === 'audio.genre') m.genre = '';
     }
-    if (/^(palette|customColors|audio\.genre|master\.blackout|surface)/.test(p)) this.tick();
+    if (/^(palette|customColors|audio\.genre|master\.blackout|master\.wash|master\.cdTest|wash|countdown|surface)/.test(p)) this.tick();
   }
   stop() { clearInterval(this.timer); this.lan.close(); this.art.close(); }
 
@@ -80,6 +86,13 @@ class Net {
       return false;
     }
     if (d.kind === 'beat' || d.kind === 'switch') { if (this.isMaster()) this.lan.event({ k: d.kind }); return true; }
+    if (d.kind === 'audio') {
+      if (this.isMaster()) {
+        const { kind, ...au } = d;
+        this.lan.sendAudio(au);
+      }
+      return true;
+    }
     if (d.kind === 'room') { this.room(d.type, d); return true; }
     return false;
   }
@@ -109,7 +122,8 @@ class Net {
     const b = { sf: s.surface, room: s.room };
     if (own) b.dmx = [...own];
     if (s.sync.role === 'master') {
-      b.st = { c: cleanColors(this.live.appColors), x: this.live.exclusive | 0, g: s.audio.genre, b: !!s.master.blackout, m: this.flashes() };
+      b.st = { c: cleanColors(this.live.appColors), x: this.live.exclusive | 0, g: s.audio.genre, b: !!s.master.blackout, m: this.flashes(), w: this.washOut(s), cd: this.cdOut(s) };
+      b.tm = Date.now();            // Uhr des Masters (Countdown auf allen Rechnern gleichzeitig)
     }
     return b;
   }
@@ -136,7 +150,11 @@ class Net {
         genre: META.GENRES.some((g) => g.id === m.st.g) ? m.st.g : '',
         black: !!m.st.b,
         moms: Array.isArray(m.st.m) ? SYNC_FLASHES.filter((t) => m.st.m.includes(t)) : [],
+        wash: m.st.w && typeof m.st.w === 'object' && HEX.test(m.st.w.h)
+          ? { hex: m.st.w.h, level: num(+m.st.w.l, 0.1, 1), fade: num(+m.st.w.f, 0.5, 10) } : null,
+        cd: this.cdIn(m.st.cd),
       };
+      this.clock(m.tm);
       this.push();
     }
   }
@@ -154,8 +172,48 @@ class Net {
     }
     if (p.role !== 'master' || s.sync.role !== 'slave' || !this.master || this.master.id !== p.id) return;
     if (e.k === 'switch' && s.sync.auto) this.io.toOutput('cmd', 'netSwitch');
-    else if (e.k === 'beat' && s.sync.beat) this.io.toOutput('cmd', 'netBeat');
+    else if (e.k === 'beat' && s.sync.beat && !this.audioOn(s)) this.io.toOutput('cmd', 'netBeat');   // Audio-Daten bringen die Kicks schon mit
   }
+
+  // Putzlicht / Dauerfarbe des Masters für die anderen Rechner
+  washOut(s) {
+    const w = META.WASH.clean(s.wash), id = s.master.wash, hex = META.WASH.hex(id, w);
+    return hex ? { h: hex, l: id === 'clean' ? w.level : 1, f: w.fade } : 0;
+  }
+
+  // Countdown des Masters: nur solange scharf oder im Test, sonst 0 (der Slave nutzt dann seinen eigenen)
+  cdOut(s) {
+    const C = META.COUNTDOWN, c = C.clean(s.countdown), ts = +s.master.cdTest || 0, now = Date.now();
+    const test = C.testOn(ts, now) || (ts > now && ts - now < 2000);
+    return c.armed || test ? { c, t: C.time(c.at), ts: test ? ts : 0 } : 0;
+  }
+  cdIn(cd) {
+    if (!cd || typeof cd !== 'object' || !Number.isFinite(+cd.t)) return null;
+    return { c: META.COUNTDOWN.clean(cd.c), t: +cd.t, ts: Number.isFinite(+cd.ts) ? +cd.ts : 0 };
+  }
+  // Abstand der Uhren: Master-Uhr − eigene Uhr. Ein Paket kommt nie zu früh an, deshalb zählt der größte Wert der letzten
+  // 20 s (das Paket mit der kürzesten Laufzeit). Springt eine Uhr, ist der alte Wert nach spätestens 20 s vergessen.
+  clock(tm) {
+    if (!Number.isFinite(+tm)) return;
+    const now = Date.now();
+    this.clk.push([now, +tm - now]);
+    while (this.clk.length && (now - this.clk[0][0] > 20000 || this.clk.length > 200)) this.clk.shift();
+  }
+  clockOff() { return this.clk.length ? Math.max(...this.clk.map((x) => x[1])) : 0; }
+
+  // Audio-Paket vom Master → Output (nur Slave mit „Audio vom Master“)
+  audio(p, au) {
+    const s = this.io.settings();
+    if (p.role !== 'master' || s.sync.role !== 'slave' || !s.sync.audio) return;
+    if (this.master && this.master.id !== p.id && Date.now() - this.master.at < NET.LOST_MS) return;   // zwei Master: beim ersten bleiben
+    const f = (v) => num(+v, 0, 1);
+    this.audioAt = Date.now();
+    this.io.toOutput('cmd', 'netAudio', {
+      b: f(au.b), m: f(au.m), h: f(au.h), c: f(au.c), bpm: num(+au.bpm, 0, 300),
+      bc: Number.isInteger(au.bc) ? au.bc : 0, sc: Number.isInteger(au.sc) ? au.sc : 0, lb: num(+au.lb, 0, 60000), ls: num(+au.ls, 0, 60000),
+    });
+  }
+  audioOn(s) { return s.sync.audio && Date.now() - this.audioAt < AUDIO_MS; }
 
   // ------------------------------------------------------------ GrandMA
   // eigener Art-Net-Empfang geht vor, sonst die von einem anderen Rechner weitergereichten Werte
@@ -208,6 +266,8 @@ class Net {
         colors: c.colors ? m.colors : null, exclusive: m.exclusive,
         genre: c.genre ? m.genre : '',
         black: on && c.flashes && m.black, moms: on && c.flashes ? m.moms : [],
+        wash: on && c.wash ? m.wash : null,
+        cd: on && c.countdown && m.cd ? { ...m.cd, off: this.clockOff() } : null,
         auto: on && c.auto,
       } : null,
     };
@@ -233,6 +293,7 @@ class Net {
         peers: peers.map((p) => ({ ip: p.ip, role: p.role, surface: p.surface })),
         twoMasters: c.role === 'master' ? masters.length > 0 : masters.length > 1,
         version: now - this.lan.mismatch < 5000,
+        audio: c.role === 'slave' && c.audio ? (now - this.audioAt < AUDIO_MS ? 'ok' : 'wait') : '',
       },
       art: this.art.info(now),
       dmx: d ? { ch: [...d.ch], ip: d.ip, relay: d.relay } : null,

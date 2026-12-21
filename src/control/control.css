@@ -496,3 +496,46 @@ main.dragging .zone, main.dragging .col { outline: 1px dashed var(--btnl); outli
 #netChips span.ok::before, #netChips span.warn::before, #netChips span.err::before { opacity: 1; }
 #netChips span.off { opacity: 0.6; }
 #netChips span.hit::before { background: #fff; opacity: 1; box-shadow: 0 0 6px #fff; }
+
+/* ================= v2.1: Art-Net-Ausgang (Pixel-Map), Putzlicht & Dauerfarben ================= */
+.setup:has(#suTabs [data-tab="pixmap"].on) { width: 680px; }
+#suTabs { flex-wrap: wrap; }
+.pxctrls { display: flex; flex-direction: column; gap: 10px; }
+.pxc { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line, #2a3140); border-radius: 8px; padding: 8px; background: var(--box); }
+.pxc.off { opacity: 0.55; }
+.pxc > .row > input[type="checkbox"] { width: 18px; height: 18px; flex: none; }
+.pxc .err { color: var(--red); font-weight: 600; }
+.pxports { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; }
+.pxport { display: flex; flex-direction: column; gap: 4px; padding: 5px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+.pxph { display: flex; align-items: center; gap: 6px; }
+.pxph small { flex: 1; color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pxph button, .pxseg button { padding: 1px 7px; min-height: 0; font-size: 12px; }
+.pxseg { display: flex; align-items: center; gap: 3px; font-size: 11.5px; }
+.pxseg i, .pxseg em { font-style: normal; color: var(--dim); }
+.pxseg input { padding: 2px 3px; font-size: 12px; }
+.pxseg:nth-child(2) i { color: #35d07f; }    /* Segment 1 = grün wie im Port-Test */
+.pxseg:nth-child(3) i { color: #5c8bff; }    /* Segment 2 = blau */
+.tpad.washpad .sw i { width: 22px; border: 1px solid rgba(255, 255, 255, 0.35); }
+
+/* v2.1: Countdown (⚙ Setup → Countdown) */
+.setup #suTabs { flex-wrap: wrap; gap: 4px; }
+.setup #suTabs button { flex: 1 1 auto; white-space: nowrap; border-radius: 6px; }
+.cdstate { font-size: 13px; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.05); border-left: 3px solid #555; }
+.cdstate.ok { border-left-color: #39ff14; }
+.cdstate.warn { border-left-color: #ffb300; }
+.cdstate.err { border-left-color: #ff3b3b; color: #ff8a8a; }
+#cdTest.on { background: #ffb300; color: #000; border-color: #ffb300; font-weight: 700; }
+#cdText { resize: vertical; min-height: 44px; font: inherit; }
+.cdanchors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.cdanchors button { font-size: 12px; padding: 4px 2px; }
+.cdanchors button.on { background: var(--acc); color: #000; border-color: var(--acc); font-weight: 700; }
+.cdanchors .a-tl { grid-area: 1 / 1; } .cdanchors .a-tc { grid-area: 1 / 2; } .cdanchors .a-tr { grid-area: 1 / 3; }
+.cdanchors .a-c { grid-area: 2 / 2; }
+.cdanchors .a-bl { grid-area: 3 / 1; } .cdanchors .a-bc { grid-area: 3 / 2; } .cdanchors .a-br { grid-area: 3 / 3; }
+#cdCycle[hidden] { display: none; }
+#chCd[hidden] { display: none; }
+
+/* v2.1: Output auf Monitor verankert */
+html.not-linux .linux-only { display: none !important; }
+.anchorbox[hidden] { display: none; }
+.anchorbox span { font-size: 13px; color: #39ff14; }

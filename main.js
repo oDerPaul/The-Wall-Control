@@ -3,7 +3,7 @@
 // Öffnet zwei Fenster (Output = Clean Feed für Resolume, Control = Bedienung),
 // leitet Einstellungen/Befehle zwischen ihnen weiter und speichert die Settings.
 
-const { app, BrowserWindow, ipcMain, dialog, screen, session, desktopCapturer, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, session, desktopCapturer, Menu, shell, powerSaveBlocker } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -12,6 +12,8 @@ const META = require('./src/shared/meta.js');
 const DEFAULTS = require('./src/shared/defaults.js');
 const Spout = require('./src/main/spout.js');
 const { Net } = require('./src/main/net.js');
+const { PixOut } = require('./src/main/pixmap.js');
+const { Dnd } = require('./src/main/dnd.js');
 
 // Output muss auch weiterlaufen, wenn es verdeckt / im Hintergrund ist (Resolume Window Capture!)
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -57,6 +59,8 @@ let settings;
 let controlWin = null;
 let outputWin = null;
 let net = null;           // LAN-Sync und Art-Net
+let pix = null;           // Art-Net-Ausgang der LED-Decke
+let dnd = null;           // „Nicht stören“ (Linux), solange das Output-Fenster auf einem Monitor verankert ist
 let spout = null;         // laufende Spout-Ausgabe (dann rendert das Output-Fenster unsichtbar)
 let spoutError = '';      // Grund, warum Spout trotz Schalter nicht läuft
 let spoutReloads = 0;
@@ -155,6 +159,9 @@ function loadSettings() {
   if (!isObj(s.visual.presetCfg)) s.visual.presetCfg = {};
   s.master.blackout = false; // nie im Blackout starten
   s.master.filter = 1;       // … und nie mit zugedrehtem Filter
+  s.master.wash = '';        // … und nie mit Putzlicht
+  s.master.cdTest = 0;       // … und nie mitten in einem Countdown-Test
+  for (const [k, clean] of Object.entries(OBJ_CLEAN)) s[k] = clean(s[k]);
   // LED-Decke
   if (!['wall', 'ceiling'].includes(s.surface)) s.surface = 'wall';
   if (!isObj(s.ceiling)) s.ceiling = clone(DEFAULTS.ceiling);
@@ -170,6 +177,52 @@ function loadSettings() {
 }
 
 const NET_CLEAN = { sync: META.NET.cleanSync, artnet: META.NET.cleanArtnet, room: META.ROOM.clean };
+// ganze Bereiche, die nach jeder Änderung bereinigt werden (Art-Net-Ausgang, Putzlicht)
+const OBJ_CLEAN = { pixmap: META.PIXMAP.clean, wash: META.WASH.clean, countdown: META.COUNTDOWN.clean };
+let cdTestTimer = null;
+
+// ---------------------------------------------------------------- Output auf einem Monitor verankern
+// „Vollbild auf Monitor“ legt das Output-Fenster randlos auf den Monitor und sperrt es dort: immer zuoberst, keine Maus
+// (das Fenster ist dann kein Zieh-Bereich mehr), unter Linux echtes Vollbild (Leisten weg) und „Nicht stören“.
+// „Größe setzen“, „Zentrieren“ und „Lösen“ heben das auf. Die Verankerung übersteht einen Neustart, solange der Monitor da ist.
+const anchorDisplay = () => {
+  const id = settings.output.anchor;
+  return id == null || spout ? null : screen.getAllDisplays().find((d) => d.id === id) || null;
+};
+function applyAnchor(place) {
+  const d = anchorDisplay(), w = outputWin;
+  if (w && !w.isDestroyed() && !spout) {
+    if (d) {
+      if (place && !w.isFullScreen()) w.setBounds(d.bounds);
+      w.setAlwaysOnTop(true, 'screen-saver');
+      w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      // Linux ignoriert Fensterpositionen teilweise (v. a. Wayland) und zeigt sonst Leisten darüber → echtes Vollbild
+      if (process.platform === 'linux' && !w.isFullScreen()) w.setFullScreen(true);
+      w.moveTop();
+    } else {
+      w.setVisibleOnAllWorkspaces(false);
+      w.setAlwaysOnTop(!!settings.output.alwaysOnTop, 'screen-saver');
+    }
+    sendTo(w, 'cmd', 'anchor', !!d);
+  }
+  if (dnd) dnd.set(!!d && settings.output.dnd !== false);
+  anchorInfo();
+}
+function unanchor(then) {
+  const w = outputWin;
+  const had = settings.output.anchor != null;
+  settings.output.anchor = null;
+  if (had) saveSoon();
+  applyAnchor();
+  // aus dem Vollbild erst heraus, dann Größe/Position setzen (im Vollbild ignoriert das System beides)
+  if (w && !w.isDestroyed() && w.isFullScreen()) { w.once('leave-full-screen', () => setTimeout(then, 50)); w.setFullScreen(false); } else then();
+}
+function anchorInfo() {
+  const d = anchorDisplay();
+  const i = d ? screen.getAllDisplays().findIndex((x) => x.id === d.id) : -1;
+  sendTo(controlWin, 'out:anchor', { on: !!d, display: i, size: d ? `${d.size.width}×${d.size.height}` : '', missing: settings.output.anchor != null && !d && !spout, dnd: dnd ? dnd.info() : { state: 'na' } });
+}
+const applyPix = () => { if (pix) pix.apply(settings.pixmap, settings.ceiling, settings.surface); };
 
 const clipItem = (p, c) => ({ ...META.CLIPS.clean(c), path: p, url: pathToFileURL(p).href, kind: META.CLIPS.kindOf(p) });
 
@@ -350,6 +403,8 @@ function createWindowOutput() {
   };
   outputWin.on('move', storeBounds);
   outputWin.on('resize', storeBounds);
+  // verankert (Vollbild auf Monitor): nach dem Laden bzw. Neustart wieder auf den Monitor legen
+  outputWin.webContents.on('did-finish-load', () => applyAnchor(true));
   const win = outputWin;
   outputWin.on('closed', () => { if (outputWin === win) outputWin = null; });   // beim Umschalten auf Spout existiert schon das neue
   pipeConsole(outputWin, 'output');
@@ -438,11 +493,34 @@ function setupIpc() {
     if (p === 'output.spout.name') value = Spout.cleanName(value);
     else if (p === 'output.spout.width' || p === 'output.spout.height') value = Spout.cleanSize(value, 1080);
     setPath(settings, p, value);
+    if (OBJ_CLEAN[part]) {
+      // bereinigt speichern; weicht das vom Gesendeten ab, bekommt auch der Absender den gültigen Stand
+      const sent = JSON.stringify(settings[part]);
+      settings[part] = OBJ_CLEAN[part](settings[part]);
+      if (JSON.stringify(settings[part]) !== sent) { p = part; value = settings[part]; sendTo(BrowserWindow.fromWebContents(e.sender), 'settings:changed', p, value); }
+    }
+    if (part === 'master' && p === 'master.wash' && !META.WASH.IDS.includes(value)) { value = ''; settings.master.wash = ''; }
+    if (p === 'master.cdTest') {
+      // Test: Startzeit, höchstens ein paar Sekunden alt; endet von selbst (alle Fenster bekommen dann 0)
+      value = Number.isFinite(+value) && Math.abs(Date.now() - value) < 5000 ? Math.round(+value) : 0;
+      settings.master.cdTest = value;
+      clearTimeout(cdTestTimer);
+      if (value) {
+        const at = value, C = META.COUNTDOWN;
+        cdTestTimer = setTimeout(() => {
+          if (settings.master.cdTest !== at) return;
+          settings.master.cdTest = 0;
+          net.changed('master.cdTest');
+          for (const w of [outputWin, controlWin]) sendTo(w, 'settings:changed', 'master.cdTest', 0);
+        }, (C.TEST_FROM + C.TEST_HOLD) * 1000 + 300);
+      }
+    }
     saveSoon();
     net.changed(p);
+    if (part === 'pixmap' || p === 'surface' || /^ceiling\.(strips|px|orient)$/.test(p)) applyPix();
     if (p.startsWith('output.spout.') && Spout.supported) applySpoutSetting(p);
     else if (p === 'surface' || /^ceiling\.(strips|px|orient)$/.test(p)) resizeSpout();
-    if (p === 'output.alwaysOnTop' && outputWin) outputWin.setAlwaysOnTop(!!value, 'screen-saver');
+    if (p === 'output.alwaysOnTop' || p === 'output.dnd') applyAnchor();
     for (const w of [outputWin, controlWin]) {
       if (w && !w.isDestroyed() && w.webContents !== e.sender) w.webContents.send('settings:changed', p, value);
     }
@@ -453,6 +531,10 @@ function setupIpc() {
 
   // Output → Control: Pegel, FPS, Geräteliste …
   ipcMain.on('status', (_e, data) => { if (!net.status(data)) sendTo(controlWin, 'status', data); });
+
+  // Art-Net-Ausgang: fertiges Deckenbild vom Output · Testmuster vom Control
+  ipcMain.on('pix', (_e, data, w, h) => pix.setFrame(data, w | 0, h | 0));
+  ipcMain.on('pix:test', (_e, t) => pix.setTest(t));
 
   ipcMain.handle('logo:pick', async () => {
     const r = await dialog.showOpenDialog(controlWin, {
@@ -517,17 +599,17 @@ function setupIpc() {
     }
     if (!outputWin) return;
     if (action === 'size') {
-      const b = outputWin.getBounds();
-      outputWin.setBounds({ x: b.x, y: b.y, width: arg.w | 0, height: arg.h | 0 });
+      unanchor(() => {
+        const b = outputWin.getBounds();
+        outputWin.setBounds({ x: b.x, y: b.y, width: arg.w | 0, height: arg.h | 0 });
+      });
     } else if (action === 'display') {
       const d = screen.getAllDisplays()[arg];
-      if (d) {
-        outputWin.setBounds(d.bounds);
-        // Linux (v. a. Wayland) ignoriert Fensterpositionen teilweise → echtes Vollbild erzwingen
-        if (process.platform === 'linux') outputWin.setFullScreen(true);
-      }
+      if (d) unanchor(() => { settings.output.anchor = d.id; saveSoon(); applyAnchor(true); });
     } else if (action === 'center') {
-      outputWin.center();
+      unanchor(() => outputWin.center());
+    } else if (action === 'unanchor') {
+      unanchor(() => {});
     }
   });
 }
@@ -559,9 +641,17 @@ app.whenReady().then(() => {
       for (const w of [outputWin, controlWin]) sendTo(w, 'settings:changed', 'room', room);
     },
   });
+  pix = new PixOut({ info: (d) => sendTo(controlWin, 'pixmap:info', d) });
+  applyPix();
+  dnd = new Dnd({ file: path.join(DATA_DIR, 'dnd-restore.json'), onInfo: () => anchorInfo() });
+  // LED-Wand: kein Bildschirmschoner und kein Abschalten des Bildschirms, solange die App läuft
+  powerSaveBlocker.start('prevent-display-sleep');
   setupIpc();
   createOutput();
   createControl();
+  controlWin.webContents.on('did-finish-load', () => anchorInfo());
+  // Monitor ab- oder angesteckt: Verankerung neu anwenden (kommt der Monitor wieder, liegt das Bild sofort wieder darauf)
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => setTimeout(() => applyAnchor(true), 300));
   net.apply();
   watchCpu();
 
@@ -610,7 +700,9 @@ app.on('second-instance', () => {
 
 app.on('before-quit', () => {
   clearTimeout(saveTimer);
+  if (dnd) dnd.restoreSync();     // Systemmeldungen wieder wie vorher
   if (net) net.stop();
+  if (pix) pix.close();
   if (settings) saveNow();
 });
 

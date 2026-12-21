@@ -20,11 +20,11 @@
         <div class="stat num"><label>Render</label><b id="stRes">–</b></div>
       </div>
       <div class="netchips" id="netChips" title="Klick = Einstellungen öffnen">
-        <span id="chSync" data-go="sync" class="electron-only">SYNC</span><span id="chDmx" data-go="artnet" class="electron-only">DMX</span><span id="chMidi" data-go="midi">MIDI</span>
+        <span id="chSync" data-go="sync" class="electron-only">SYNC</span><span id="chDmx" data-go="artnet" class="electron-only">DMX</span><span id="chArt" data-go="pixmap" class="electron-only">ART</span><span id="chMidi" data-go="midi">MIDI</span><span id="chCd" data-go="countdown" hidden>⏱</span>
       </div>
       <div class="stat num electron-only" id="cpu"><label>CPU</label><b id="stCpu">–</b></div>
       <div class="stat num" id="clock" hidden><b id="stClock"></b></div>
-      <button id="btnSetup" class="sbtn" title="Einstellungen / Setup: LAN-Sync, Raum-Übergabe, Art-Net / GrandMA2, MIDI">⚙ <span>Setup</span></button>
+      <button id="btnSetup" class="sbtn" title="Einstellungen / Setup: Output-Fenster &amp; Spout, Countdown, LAN-Sync, Raum-Übergabe, Art-Net / GrandMA2, Art-Net-Ausgang der Decke, MIDI">⚙ <span>Setup</span></button>
       <button id="btnView" class="sbtn" title="Größe, Farben, Uhrzeit, CPU und Anordnung der Bereiche">◐ <span>Ansicht</span></button>
       <button id="btnAbout" class="sbtn" title="Über The Wall Control">ⓘ</button>
     </div>
@@ -61,11 +61,124 @@
   <div id="setup" class="view setup" hidden>
     <div class="row"><h2 class="grow">Einstellungen / Setup</h2><button id="suClose" title="Schließen (Esc)">✕</button></div>
     <div class="row seg" id="suTabs">
+      <button data-tab="output">Output</button>
+      <button data-tab="countdown">Countdown</button>
       <button data-tab="sync" class="electron-only">LAN-Sync</button>
       <button data-tab="room" class="electron-only">Raum-Übergabe</button>
       <button data-tab="artnet" class="electron-only">Art-Net / MA2</button>
+      <button data-tab="pixmap" class="electron-only">Art-Net Out / Pixel-Map</button>
       <button data-tab="midi">MIDI</button>
     </div>
+    <!-- ================= OUTPUT ================= -->
+    <section class="card" data-sec="output">
+      <h2 id="outTitle">Output</h2>
+      <div class="spout-box win-only">
+        <label class="chk big"><input type="checkbox" data-path="output.spout.enabled"> Spout-Output aktivieren</label>
+        <div class="row"><span class="lbl">Sender-Name</span><input type="text" id="spoutName" class="grow" maxlength="64" spellcheck="false" placeholder="The Wall Control"></div>
+        <div class="row">
+          <span class="lbl">Auflösung</span>
+          <input type="number" id="spoutW" min="16" max="7680"> ×
+          <input type="number" id="spoutH" min="16" max="7680">
+          <select id="spoutSize" class="grow" title="Schnellwahl">
+            <option value="">Schnellwahl …</option>
+            <option>640×360</option><option>1280×720</option><option>1920×1080</option><option>1024×1024</option>
+          </select>
+        </div>
+        <div id="spoutState" class="hint"></div>
+        <div class="spout-live">
+          <label class="chk"><input type="checkbox" data-path="output.spout.preview"> Vorschau anzeigen</label>
+          <canvas id="spoutPreview" width="480" height="270"></canvas>
+        </div>
+      </div>
+      <h2 class="sub window-mode" id="outWinTitle">Output-Fenster „The Wall Output“</h2>
+      <div class="row wrap electron-only window-mode">
+        <button data-size="640x360">640×360</button>
+        <button data-size="1280x720">1280×720</button>
+        <button data-size="1920x1080">1920×1080</button>
+        <button data-size="1024x1024">1:1</button>
+      </div>
+      <div class="row electron-only window-mode">
+        <input type="number" id="outW" min="64" max="7680" value="1280"> ×
+        <input type="number" id="outH" min="36" max="4320" value="720">
+        <button id="outApply">Größe setzen</button>
+      </div>
+      <div class="row electron-only window-mode">
+        <select id="displays" class="grow"></select>
+        <button id="outDisplay" title="Output randlos auf diesen Monitor legen und dort verankern: immer zuoberst, ohne Maus, kein Bildschirmschoner">Vollbild auf Monitor</button>
+      </div>
+      <div class="row electron-only window-mode anchorbox" id="outAnchorBox" hidden>
+        <span id="outAnchor" class="grow"></span>
+        <button id="outUnanchor" title="Verankerung lösen: Fenster wieder verschiebbar">Lösen</button>
+      </div>
+      <label class="chk electron-only window-mode linux-only" title="Solange das Output verankert ist, werden Systemmeldungen unterdrückt (GNOME, Ubuntu, Cinnamon, MATE, XFCE) und danach wiederhergestellt"><input type="checkbox" data-path="output.dnd"> Systemmeldungen unterdrücken, solange verankert („Nicht stören“)</label>
+      <div id="outDnd" class="hint electron-only linux-only"></div>
+      <div class="row electron-only window-mode">
+        <button id="outShow">Output zeigen / neu öffnen</button>
+        <button id="outCenter">Zentrieren</button>
+      </div>
+      <div class="ctl wall-only"><label>Interne Render-Auflösung <output data-out="output.renderScale" data-fmt="pct"></output></label>
+        <input type="range" data-path="output.renderScale" min="0.1" max="1" step="0.05"></div>
+      <div class="row wall-only">
+        <label class="chk"><input type="checkbox" data-path="output.pixelated"> Pixel-Look (scharf hochskalieren)</label>
+      </div>
+      <div class="row">
+        <select data-path="output.fpsCap" data-type="number" class="grow">
+          <option value="30">FPS-Limit: 30</option>
+          <option value="50">FPS-Limit: 50</option>
+          <option value="60">FPS-Limit: 60</option>
+          <option value="0">FPS-Limit: aus (Monitor-Rate)</option>
+        </select>
+        <label class="chk electron-only window-mode"><input type="checkbox" data-path="output.alwaysOnTop"> Immer im Vordergrund</label>
+      </div>
+      <div class="hint electron-only">
+        <span class="win-only">Resolume: Spout aktivieren, dann <b>Quellen → SPOUT SERVERS</b> → Sender-Name auf einen Clip-Slot ziehen.<br></span>
+        <span class="window-mode">Das Output-Fenster ist rahmenlos – mit der Maus ziehen zum Verschieben.<br></span>
+        Tasten: <kbd>1</kbd>–<kbd>9</kbd> Preset · <kbd>←</kbd>/<kbd>→</kbd> Wechsel · <kbd>Leertaste</kbd> Tap · <kbd>B</kbd> Blackout · <kbd>A</kbd> Auto
+      </div>
+    </section>
+    <!-- ================= COUNTDOWN ================= -->
+    <section class="card" data-sec="countdown">
+      <h2>Countdown <small>z. B. für Silvester</small></h2>
+      <label class="chk big" title="Nur scharf gestellt läuft der Countdown zur Zielzeit ab – so startet nichts aus Versehen"><input type="checkbox" data-path="countdown.armed"> Countdown scharf</label>
+      <div id="cdState" class="cdstate"></div>
+      <div class="row"><button id="cdTest" class="grow" title="Zählt 15 → 0 (15–11 am eingestellten Platz, dann wie echt) und zeigt 6 s die Nachricht. Zielzeit und „scharf“ bleiben unverändert.">▶ Test starten</button></div>
+      <h2 class="sub">Zielzeit &amp; Nachricht</h2>
+      <div class="row"><span class="lbl">Zielzeit</span><input type="datetime-local" id="cdAt" step="1" class="grow">
+        <button id="cdNewYear" title="Nächsten Jahreswechsel eintragen (01.01. 00:00:00)">Neujahr</button></div>
+      <div class="row"><span class="lbl">Einblenden</span><select data-path="countdown.show" data-type="number" class="grow" id="cdShow"></select></div>
+      <div class="row"><span class="lbl">Nachricht</span><textarea id="cdText" class="grow" rows="2" spellcheck="false" placeholder="HAPPY NEW YEAR&#10;2027" title="Bis zu 4 Zeilen"></textarea></div>
+      <div class="ctl"><label>Nachricht anzeigen <output data-out="countdown.hold" data-fmt="sec"></output></label>
+        <input type="range" data-path="countdown.hold" min="10" max="60" step="1"></div>
+      <div class="row"><span class="lbl">Feier-Farben</span><select data-path="countdown.look" class="grow">
+        <option value="palette">Aktuelle Palette</option><option value="white">Weiß</option></select></div>
+      <h2 class="sub">LED-Wand: während des Zählens</h2>
+      <div class="row seg" id="cdMode">
+        <button data-mode="fixed" title="Dauerhaft eingeblendet, Größe und Platz frei wählbar">Fest eingeblendet</button>
+        <button data-mode="cycle" title="Wechselt sich mit Visuals und Logo ab, wie ein DJ-Name">Im Wechsel mit Visuals / Logo</button>
+      </div>
+      <div class="ctl"><label>Größe <output data-out="countdown.size" data-fmt="pct"></output></label>
+        <input type="range" data-path="countdown.size" min="0.08" max="1" step="0.01"></div>
+      <div class="ctl"><label>Position links ↔ rechts <output data-out="countdown.x" data-fmt="pct"></output></label>
+        <input type="range" data-path="countdown.x" min="0" max="1" step="0.01"></div>
+      <div class="ctl"><label>Position oben ↔ unten <output data-out="countdown.y" data-fmt="pct"></output></label>
+        <input type="range" data-path="countdown.y" min="0" max="1" step="0.01"></div>
+      <div class="cdanchors" id="cdAnchors"></div>
+      <label class="chk"><input type="checkbox" data-path="countdown.backdrop"> Dunkle Kapsel hinter den Zahlen (lesbar auf jedem Visual)</label>
+      <div id="cdCycle">
+        <div class="ctl"><label>Einblenden alle <output data-out="countdown.every" data-fmt="sec"></output></label>
+          <input type="range" data-path="countdown.every" min="10" max="120" step="1"></div>
+        <div class="ctl"><label>… für <output data-out="countdown.dur" data-fmt="sec"></output></label>
+          <input type="range" data-path="countdown.dur" min="2" max="20" step="1"></div>
+      </div>
+      <label class="chk"><input type="checkbox" data-path="countdown.bigLast"> Letzte 10 s automatisch groß in die Mitte holen</label>
+      <div class="hint">
+        Bei <b>0</b> läuft immer der Final Screen: Nachricht groß in der Mitte mit Funken, danach weich zurück zum Visual.
+        Der Countdown liegt über Visuals, Logo und Clips und ist auch bei Master-Dimmer 0 % zu sehen – nur <b>BLACKOUT</b> ist stärker.<br>
+        <b>LED-Decke:</b> Sekunden-Impulse, in den letzten 10 s ein Lichtbalken von beiden Enden zur Mitte, bei 0 Flash und Lauflicht.<br>
+        <b>LAN-Sync:</b> Nur am <b>Master</b> scharf stellen. Slaves mit „Countdown vom Master“ zählen nach der Uhr des Masters –
+        auch den Test –, so treffen Wand und Decke gleichzeitig die 0, selbst wenn die PC-Uhren etwas abweichen.
+      </div>
+    </section>
     <!-- ================= MIDI ================= -->
     <section class="card" data-sec="midi">
       <h2>MIDI-Steuerung</h2>
@@ -100,6 +213,9 @@
           <label class="chk"><input type="checkbox" data-path="sync.genre"> Genre-Profil</label>
           <label class="chk" title="Wechselt sein eigenes Preset, sobald der Auto-Switch des Masters wechselt"><input type="checkbox" data-path="sync.auto"> Auto-Switch-Impuls</label>
           <label class="chk" title="Übernimmt die Kicks des Masters – für Rechner ohne eigenes Audiosignal"><input type="checkbox" data-path="sync.beat"> Beat-Impulse</label>
+          <label class="chk" title="Pegel (Bass, Mitten, Höhen), Kicks, BPM und Breaks kommen ~50× pro Sekunde vom Master – die eigene Audio-Analyse ruht. Für Rechner ohne eigenes Audiosignal."><input type="checkbox" data-path="sync.audio"> Audio vom Master</label>
+          <label class="chk" title="Putzlicht und Dauerfarben des Masters hier mit einblenden"><input type="checkbox" data-path="sync.wash"> Putzlicht &amp; Dauerfarben</label>
+          <label class="chk" title="Countdown und Test des Masters nach dessen Uhr – Wand und Decke treffen gleichzeitig die 0"><input type="checkbox" data-path="sync.countdown"> Countdown vom Master</label>
         </div>
         <div class="row"><span class="lbl">Ziel-IP</span><input type="text" data-path="sync.target" class="txt grow" spellcheck="false" placeholder="leer = alle im Netzwerk (Broadcast)"></div>
       </div>
@@ -154,6 +270,36 @@
       <label class="chk"><input type="checkbox" data-path="artnet.forward"> per LAN-Sync an die anderen Rechner weitergeben</label>
       <div id="dmxMon" class="dmx"></div>
       <div class="hint">Werte der GrandMA liegen über denen der App und werden nie gespeichert. Ohne Signal gilt nach 3 s wieder die App.</div>
+    </section>
+
+    <section class="card electron-only" data-sec="pixmap">
+      <h2>Art-Net-Ausgang LED-Decke <small id="pixShort"></small></h2>
+      <label class="chk big"><input type="checkbox" data-path="pixmap.on"> Deckenbild direkt an die Controller senden</label>
+      <div class="hint netstate" id="pixState"></div>
+      <div class="row">
+        <label class="fld">Bahnen <input type="number" id="pxStrips" min="1" max="64"></label>
+        <label class="fld">LEDs je Bahn <input type="number" id="pxLeds" min="16" max="2048"></label>
+        <select data-path="pixmap.fps" data-type="number" class="grow" title="So oft pro Sekunde gehen alle Universen raus">
+          <option value="30">30 Hz</option><option value="33">33 Hz</option><option value="40">40 Hz</option><option value="44">44 Hz (Art-Net-Maximum)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label class="fld">Controller <input type="number" id="pxCount" min="1" max="8" value="2"></label>
+        <button id="pxTemplate" class="grow" title="Je 3 Bahnen auf 2 Ports im Zickzack. Name, IP, Universum und Farbreihenfolge bleiben erhalten.">⚡ 1,5-Bahnen-Muster erzeugen</button>
+        <button id="pxAdd" title="Leeren Controller anlegen">+ Controller</button>
+      </div>
+      <div class="hint">Vorlage je 3 Bahnen: ungerader Port = Bahn A ganz (vorne → hinten), dann Bahn B hinten → Mitte · gerader Port = Bahn B Mitte → vorne, dann Bahn C ganz. LED 1 = vorne. ⇄ dreht ein Segment um.</div>
+      <div class="hint netstate warn" id="pxWarn" hidden></div>
+      <div id="pxCtrls" class="pxctrls"></div>
+      <h2 class="sub">Testmuster <small>laufen auch bei ausgeschaltetem Ausgang · enden nach 10 min</small></h2>
+      <div class="row wrap">
+        <button data-pxtest="rgbw" title="Ganze Decke Rot, Grün, Blau, Weiß im Sekundentakt – prüft die Farbreihenfolge">RGBW</button>
+        <button data-pxtest="strips" title="Bahn für Bahn nacheinander">Bahnen-Durchlauf</button>
+        <label class="fld">Bahn <input type="number" id="pxStripN" min="1" max="64" value="1"></label>
+        <button data-pxtest="strip">blinkt</button>
+        <button data-pxtest="" id="pxTestOff">■ Test aus</button>
+      </div>
+      <div class="hint">Bahnen: Verlauf grün (LED 1, vorne) → rot (Ende). Port-Test (▶ am Port): Segment 1 grün, Segment 2 blau, ein weißer Punkt läuft in Datenrichtung – so sieht man Laufrichtung und Trennstelle in der Bahnmitte.</div>
     </section>
   </div>
   <dialog id="about" class="about">
@@ -241,8 +387,8 @@
       </div>
       <div class="ctl"><label>Gain / Empfindlichkeit <output data-out="audio.gain" data-fmt="db"></output></label>
         <input type="range" data-path="audio.gain" min="-24" max="24" step="0.5"></div>
-      <div class="ctl"><label>Kick-Schwelle <output data-out="audio.beatThreshold" data-fmt="x"></output></label>
-        <input type="range" data-path="audio.beatThreshold" min="1.1" max="4" step="0.05"></div>
+      <div class="ctl" title="Kicks werden am Anstieg im Kick-Band erkannt – unabhängig von der Lautstärke, ein durchgehender Subbass löst nichts aus. Höher = auch schwache Kicks."><label>Kick-Empfindlichkeit <output data-out="audio.kickSens" data-fmt="int"></output></label>
+        <input type="range" data-path="audio.kickSens" data-reset="50" min="0" max="100" step="1"></div>
       <div class="ctl"><label>Snare-Schwelle <output data-out="audio.snareThreshold" data-fmt="x"></output></label>
         <input type="range" data-path="audio.snareThreshold" min="1.1" max="4" step="0.05"></div>
       <details>
@@ -373,6 +519,16 @@
         <option value="white">Strobe (Taste S): Weiß bzw. 1. eigene Farbe</option>
         <option value="palette">Strobe (Taste S): Palettenfarben im Wechsel</option>
       </select>
+      <div class="ctl"><label>Beat-Cut: Dunkel-Zeit je Kick <output data-out="fx.cutMs" data-fmt="ms"></output></label>
+        <input type="range" data-path="fx.cutMs" data-reset="120" min="50" max="400" step="10"></div>
+      <label class="chk"><input type="checkbox" data-path="fx.cutSoft"> Beat-Cut weich wieder einblenden (sonst hart zurück)</label>
+      <h2 class="sub">Putzlicht &amp; Dauerfarben <small>Quick-Pads rechts · überdecken alles, Blackout gewinnt</small></h2>
+      <div class="ctl"><label>Ein-/Ausblenden <output data-out="wash.fade" data-fmt="sec"></output></label>
+        <input type="range" data-path="wash.fade" data-reset="4" min="1" max="10" step="0.5"></div>
+      <div class="ctl"><label>Putzlicht-Helligkeit <output data-out="wash.level" data-fmt="pct"></output></label>
+        <input type="range" data-path="wash.level" data-reset="1" min="0.1" max="1" step="0.05"></div>
+      <div class="row"><span class="lbl">Dauerfarbe 1</span><input type="color" id="washHex0"><input type="text" id="washName0" class="txt grow" maxlength="20" spellcheck="false"></div>
+      <div class="row"><span class="lbl">Dauerfarbe 2</span><input type="color" id="washHex1"><input type="text" id="washName1" class="txt grow" maxlength="20" spellcheck="false"></div>
     </section>
 
     <!-- ================= VIDEO-CLIPS ================= -->
@@ -401,67 +557,6 @@
       <div class="hint" id="clipHint"></div>
     </section>
 
-    <!-- ================= OUTPUT ================= -->
-    <section class="card" data-sec="output">
-      <h2 id="outTitle">Output</h2>
-      <div class="spout-box win-only">
-        <label class="chk big"><input type="checkbox" data-path="output.spout.enabled"> Spout-Output aktivieren</label>
-        <div class="row"><span class="lbl">Sender-Name</span><input type="text" id="spoutName" class="grow" maxlength="64" spellcheck="false" placeholder="The Wall Control"></div>
-        <div class="row">
-          <span class="lbl">Auflösung</span>
-          <input type="number" id="spoutW" min="16" max="7680"> ×
-          <input type="number" id="spoutH" min="16" max="7680">
-          <select id="spoutSize" class="grow" title="Schnellwahl">
-            <option value="">Schnellwahl …</option>
-            <option>640×360</option><option>1280×720</option><option>1920×1080</option><option>1024×1024</option>
-          </select>
-        </div>
-        <div id="spoutState" class="hint"></div>
-        <div class="spout-live">
-          <label class="chk"><input type="checkbox" data-path="output.spout.preview"> Vorschau anzeigen</label>
-          <canvas id="spoutPreview" width="480" height="270"></canvas>
-        </div>
-      </div>
-      <h2 class="sub window-mode" id="outWinTitle">Output-Fenster „The Wall Output“</h2>
-      <div class="row wrap electron-only window-mode">
-        <button data-size="640x360">640×360</button>
-        <button data-size="1280x720">1280×720</button>
-        <button data-size="1920x1080">1920×1080</button>
-        <button data-size="1024x1024">1:1</button>
-      </div>
-      <div class="row electron-only window-mode">
-        <input type="number" id="outW" min="64" max="7680" value="1280"> ×
-        <input type="number" id="outH" min="36" max="4320" value="720">
-        <button id="outApply">Größe setzen</button>
-      </div>
-      <div class="row electron-only window-mode">
-        <select id="displays" class="grow"></select>
-        <button id="outDisplay" title="Output randlos auf diesen Monitor legen">Vollbild auf Monitor</button>
-      </div>
-      <div class="row electron-only window-mode">
-        <button id="outShow">Output zeigen / neu öffnen</button>
-        <button id="outCenter">Zentrieren</button>
-      </div>
-      <div class="ctl wall-only"><label>Interne Render-Auflösung <output data-out="output.renderScale" data-fmt="pct"></output></label>
-        <input type="range" data-path="output.renderScale" min="0.1" max="1" step="0.05"></div>
-      <div class="row wall-only">
-        <label class="chk"><input type="checkbox" data-path="output.pixelated"> Pixel-Look (scharf hochskalieren)</label>
-      </div>
-      <div class="row">
-        <select data-path="output.fpsCap" data-type="number" class="grow">
-          <option value="30">FPS-Limit: 30</option>
-          <option value="50">FPS-Limit: 50</option>
-          <option value="60">FPS-Limit: 60</option>
-          <option value="0">FPS-Limit: aus (Monitor-Rate)</option>
-        </select>
-        <label class="chk electron-only window-mode"><input type="checkbox" data-path="output.alwaysOnTop"> Immer im Vordergrund</label>
-      </div>
-      <div class="hint electron-only">
-        <span class="win-only">Resolume: Spout aktivieren, dann <b>Quellen → SPOUT SERVERS</b> → Sender-Name auf einen Clip-Slot ziehen.<br></span>
-        <span class="window-mode">Das Output-Fenster ist rahmenlos – mit der Maus ziehen zum Verschieben.<br></span>
-        Tasten: <kbd>1</kbd>–<kbd>9</kbd> Preset · <kbd>←</kbd>/<kbd>→</kbd> Wechsel · <kbd>Leertaste</kbd> Tap · <kbd>B</kbd> Blackout · <kbd>A</kbd> Auto
-      </div>
-    </section>
     <!-- ================= LOGO-DOCK (volle Breite, ganz unten) ================= -->
     <section class="card dock wall-only" id="logoDock" data-sec="logos">
       <h2>DJ-Logos &amp; Overlays <small>Basis-Logos laufen immer · DJ-Logos per Haken zuschalten</small></h2>

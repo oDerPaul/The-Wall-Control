@@ -35,6 +35,12 @@
   let calmLayer = null, calmMix = 0;      // Decke: Ebene für ruhige Passagen
   let bright = null;                      // Master-Helligkeit, geglättet → MIDI-Fader dimmen ohne sichtbare Stufen
   let duck = 0;                           // Decke: Hintergrund tritt zurück, solange Balken-Schüsse laufen
+  let cutAt = -1e9, cutHeld = false;      // Beat-Cut: Zeitpunkt der letzten Kick, solange der Effekt läuft
+  const wash = { a: 0, rgb: [255, 255, 255] };   // Putzlicht / Dauerfarbe: Deckkraft 0…1 und aktuelle Farbe
+  const CD = window.Countdown || null;            // Countdown-Ebene (countdown.js)
+  let cdLogo = 0;                                 // Countdown blendet das Logo aus (0…1)
+  let netAudio = null, netBeatN = null, netSnareN = null, netKick = false, netSnare = false;   // Audio vom LAN-Master
+  let lastAudioSent = 0, lastPix = 0;
 
   // ------------------------------------------------------------ Helpers
   function setPath(o, p, v) {
@@ -302,7 +308,8 @@
   const toHex = (c) => '#' + Ceil.kit.rgb(c).map((v) => v.toString(16).padStart(2, '0')).join('');
 
   window.bridge.onCmd((name, arg) => {
-    if (name === 'tap') audio.tap();
+    if (name === 'anchor') document.body.classList.toggle('anchored', !!arg);   // verankert: keine Maus, kein Zieh-Bereich
+    else if (name === 'tap') audio.tap();
     else if (name === 'next') stepPreset(1);
     else if (name === 'prev') stepPreset(-1);
     else if (name === 'reloadAudio') audio.start(S.audio.deviceId).then(sendDevices);
@@ -334,6 +341,13 @@
     } else if (name === 'netSwitch') {
       if (!trans && !(N.dmx && N.dmx.auto === false)) nextAuto();
     } else if (name === 'netBeat') { netBeatAt = performance.now(); audio.tapPending = true; }
+    else if (name === 'netAudio' && arg) {
+      // Kicks über den Zähler: Geht ein Paket verloren, zeigt das nächste den Sprung → die Kick kommt ~20 ms später, aber sie kommt
+      if (netBeatN !== null && arg.bc !== netBeatN && (arg.lb | 0) < 250) netKick = true;
+      if (netSnareN !== null && arg.sc !== netSnareN && (arg.ls | 0) < 250) netSnare = true;
+      netBeatN = arg.bc; netSnareN = arg.sc;
+      netAudio = { ...arg, at: performance.now() };
+    }
     else if (name === 'momReset') clearFlashes();
   });
 
@@ -453,9 +467,20 @@
     audio.bpmRange = genre().bpm;
     const G = netGenre();
     let AS = G ? { ...S.audio, ...G.audio } : S.audio;
-    if (now - netBeatAt < 3000) AS = { ...AS, beatThreshold: Infinity };     // Beats kommen vom Master
-    const a = audio.update(dt, now, AS);
+    if (now - netBeatAt < 3000) AS = { ...AS, noKick: true };     // Beats kommen vom Master
+    // Slave mit „Audio vom Master“: Pegel und Kicks des Masters statt eigener Analyse (bis 0,5 s ohne Paket)
+    const ext = netAudio && now - netAudio.at < 500
+      ? { bass: netAudio.b, mid: netAudio.m, high: netAudio.h, calm: netAudio.c, bpm: netAudio.bpm, beat: netKick, snare: netSnare } : null;
+    netKick = netSnare = false;
+    const a = audio.update(dt, now, AS, ext);
     if (a.beat) report({ kind: 'beat' });
+    // Master: kompakte Audio-Daten ~50× pro Sekunde an die anderen Rechner
+    if (S.sync.role === 'master' && now - lastAudioSent >= 19) {
+      lastAudioSent = now;
+      const r3 = (v) => Math.round(v * 1000) / 1000;
+      report({ kind: 'audio', b: r3(a.bass), m: r3(a.mid), h: r3(a.high), c: r3(a.calm), bpm: a.bpm, bc: a.beatCount, sc: a.snareCount,
+        lb: Math.min(60000, Math.round(now - audio.lastBeat)), ls: Math.min(60000, Math.round(now - audio.lastSnare)) });
+    }
     const LG = G ? { ...S.logo, bounceSpeed: G.dyn.bounceSpeed } : S.logo;
     updateColors(t, a);
     const fTarget = Math.max(0, Math.min(1, (S.master.filter != null ? S.master.filter : 1)));
@@ -538,7 +563,7 @@
     }
     // Momentary-Zustände
     // strobeMode: 'setting' (Einstellung fx.strobeColor) | 'white' | 'color'
-    let momStrobe = false, strobeMode = 'setting', momBlack = false, momLogo = null, momBeatFlash = false, momRgb = false;
+    let momStrobe = false, strobeMode = 'setting', momBlack = false, momLogo = null, momBeatFlash = false, momRgb = false, momCut = false;
     const heldClips = new Set();
     for (const m of [...moms.values(), ...netMoms().map((type) => ({ type }))]) {
       if (m.type === 'clip') heldClips.add(m.arg);
@@ -547,6 +572,7 @@
       else if (m.type === 'strobeColor') { momStrobe = true; strobeMode = 'color'; }
       else if (m.type === 'blackoutFlash') momBlack = true;
       else if (m.type === 'beatFlash') momBeatFlash = true;
+      else if (m.type === 'beatCut') momCut = true;
       else if (m.type === 'rgbBurst') momRgb = true;
       else if (m.type === 'flashLogo' && S.logo.items[m.arg]) momLogo = S.logo.items[m.arg];
     }
@@ -556,6 +582,12 @@
     }
     beatFlashHeld = momBeatFlash;
     beatFlashEnv *= Math.exp(-dt / 0.07);
+    // Beat-Cut: sofort beim Drücken, danach auf jeder Kick schwarz
+    if (momCut && (!cutHeld || a.beat)) cutAt = now;
+    cutHeld = momCut;
+    // Putzlicht / Dauerfarbe: weich ein- und ausblenden, Farbwechsel gleiten in derselben Zeit
+    updateWash(real);
+    if (CD) cdLogo = CD.update(real, S, N);
     logo.forceRgb = momRgb;
 
     logo.update(LG, a, t, dt, now, AS.snareWeight);
@@ -572,6 +604,7 @@
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, W, H);
+      sendPixels(now);
       sendStatus(now, a, autoProgress, logoProgress);
       return;
     }
@@ -654,7 +687,7 @@
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     const flashColor = isExclusive() ? colors[0] : '#ffffff';
-    if (!ceil) logo.draw(ctx, W, H, a, t, LG, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), ((S.master.logoBrightness != null ? S.master.logoBrightness : 1)) * (N.dmx ? N.dmx.logo : 1));
+    if (!ceil) logo.draw(ctx, W, H, a, t, LG, colors, flashColor, momLogo, calm * S.audio.breakDim, isExclusive(), ((S.master.logoBrightness != null ? S.master.logoBrightness : 1)) * (N.dmx ? N.dmx.logo : 1) * (1 - cdLogo));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     if (Clips && !ceil) Clips.draw(ctx, W, H, a, colors[0]);
@@ -700,6 +733,17 @@
       ctx.globalCompositeOperation = 'source-over';
     }
 
+    // --- Beat-Cut (Momentary): auf jeder Kick kurz ganz schwarz, hart zurück oder weich wieder eingeblendet
+    const cutMs = Math.max(30, +S.fx.cutMs || 120), cutT = now - cutAt;
+    const cut = cutT < 0 || cutT > cutMs ? 0 : !S.fx.cutSoft ? 1 : cutT < cutMs * 0.35 ? 1 : 1 - (cutT - cutMs * 0.35) / (cutMs * 0.65);
+    if (cut > 0.002) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = Math.min(1, cut);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+
     // --- Master-Helligkeit & Blackout
     // Geglättet (~40 ms): ein MIDI-Fader hat nur 128 Stufen. Bei 0 landet der Wert exakt auf 0 → reines Schwarz.
     const briTo = Math.max(0, Math.min(1, +S.master.brightness || 0)) * (N.dmx ? N.dmx.dim : 1);
@@ -713,8 +757,52 @@
       ctx.fillStyle = `rgba(0,0,0,${dim})`;
       ctx.fillRect(0, 0, W, H);
     }
+    // --- Putzlicht / Dauerfarbe: über allem und unabhängig vom Master-Dimmer – nur der Blackout gewinnt
+    const washA = wash.a * wash.a * (3 - 2 * wash.a) * (1 - blackoutEnv);
+    if (washA > 0.002) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = Math.min(1, washA);
+      ctx.fillStyle = `rgb(${wash.rgb.map(Math.round).join(',')})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+    // --- Countdown: über allem inkl. Putzlicht, unabhängig von Dimmer und Filter – nur der Blackout gewinnt
+    if (CD) {
+      if (ceil) { stripSpace(ctx); CD.drawCeil(ctx, ceil.L, ceil.N, R.pal, 1 - blackoutEnv); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+      else CD.drawWall(ctx, W, H, real, R.pal, a, 1 - blackoutEnv);
+    }
 
+    sendPixels(now);
     sendStatus(now, a, autoProgress, logoProgress);
+  }
+
+  // Putzlicht / Dauerfarbe des Masters (LAN-Sync) gilt, solange hier selbst keins an ist
+  function washTarget() {
+    const W2 = window.META.WASH, w = W2.clean(S.wash), own = S.master.wash;
+    if (own && W2.hex(own, w)) return { hex: W2.hex(own, w), level: own === 'clean' ? w.level : 1, fade: w.fade };
+    const n = N.sync && N.sync.wash;
+    return n ? { hex: n.hex, level: n.level, fade: n.fade } : { hex: '', level: 0, fade: w.fade };
+  }
+  function updateWash(real) {
+    const t = washTarget(), step = real / Math.max(0.05, t.fade);
+    if (t.hex) {
+      const to = Ceil ? Ceil.kit.rgb(t.hex) : [255, 255, 255].map((v, i) => parseInt(t.hex.slice(1 + 2 * i, 3 + 2 * i), 16));
+      const target = to.map((v) => v * t.level);
+      // eingeblendet: Farbe gleitet · ausgeschaltet: Farbe sofort setzen
+      if (wash.a < 0.002) wash.rgb = target;
+      else wash.rgb = wash.rgb.map((v, i) => v + Math.max(-255 * step, Math.min(255 * step, target[i] - v)));
+      wash.a = Math.min(1, wash.a + step);
+    } else wash.a = Math.max(0, wash.a - step);
+  }
+
+  // Art-Net-Ausgang der Decke: fertiges Bild an den Main-Prozess, der es im festen Takt an die Controller schickt
+  function sendPixels(now) {
+    const P = S.pixmap;
+    if (!ceil || !P || !P.on || !window.bridge.pixels) return;
+    if (now - lastPix < 1000 / (P.fps || 40) - 4) return;
+    lastPix = now;
+    const img = ctx.getImageData(0, 0, W, H);
+    window.bridge.pixels(img.data, W, H);
   }
 
   function sendStatus(now, a, autoProgress, logoProgress) {
@@ -735,6 +823,7 @@
       logoFx: logo.activeFx(S.logo),
       moms: [...moms.keys()],          // echter Zustand der Flashes → Pads im Control spiegeln ihn
       autoHold: autoState.holdLeft, autoPaused: autoState.paused, autoInTrans: autoState.inTrans,
+      cd: CD ? CD.status() : null,
     });
   }
 
