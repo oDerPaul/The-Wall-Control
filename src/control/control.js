@@ -6,6 +6,7 @@
   // Plattform: win32 / linux (Electron) · android (TV-App) · remote (Browser im WLAN)
   const PLATFORM = bridge.platform || 'win32';
   const IS_WEB = PLATFORM === 'android' || PLATFORM === 'remote';
+  document.documentElement.classList.toggle('not-linux', PLATFORM !== 'linux');   // .linux-only wird ausgeblendet
   document.documentElement.classList.toggle('no-spout', PLATFORM !== 'win32');   // .win-only wird ausgeblendet
   document.documentElement.classList.toggle('web', IS_WEB);   // .electron-only wird ausgeblendet
   const S = await bridge.getSettings();
@@ -63,6 +64,7 @@
     return el.value;
   }
 
+  $('cdShow').innerHTML = window.META.COUNTDOWN.SHOW.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
   $('syncRole').innerHTML = NET.ROLES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
   document.querySelectorAll('[data-path]').forEach((el) => {
     const p = el.dataset.path;
@@ -110,6 +112,10 @@
     if (path.startsWith('audio.genre')) renderGenres();
     if (path.startsWith('scenes')) renderScenes();
     if (path.startsWith('midi.mappings')) renderMidiMaps();
+    if (path === 'master.wash' || path === 'master' || path.startsWith('wash')) { renderWash(); updateWashPads(); }
+    if (path.startsWith('wash')) renderPad();
+    if (path.startsWith('countdown') || path === 'master.cdTest' || path === 'master') renderCountdown();
+    if (path.startsWith('pixmap') || path === 'surface' || /^ceiling\.(strips|px)$/.test(path)) renderPixmapSoon();
     if (path.startsWith('customColors')) renderColorSets();
     // Quick-Pad-Sidebar
     if (path.startsWith('scenes') || path.startsWith('customColors.sets') || path === 'customColors' || path === 'visual.favorites'
@@ -158,7 +164,7 @@
     if (!isCeil()) set('visual.favorites', PRESETS.map((p) => (g.favorites ? g.favorites.includes(p.id) : true)));
     set('visual.speed', g.fav.speed);
     set('visual.trails', g.fav.trails);
-    set('audio.beatThreshold', g.fav.beatThreshold);
+    set('audio.kickSens', g.fav.kickSens);
   };
 
   // ------------------------------------------------------------ Presets
@@ -419,12 +425,12 @@
   }
   function renderCeilingInfo() {
     const z = CEILING.size(S.ceiling);
-    for (const [id, v] of [['ceStrips', z.N], ['cePx', z.L]]) if (document.activeElement !== $(id)) $(id).value = v;
+    for (const [id, v] of [['ceStrips', z.N], ['cePx', z.L], ['pxStrips', z.N], ['pxLeds', z.L]]) if ($(id) && document.activeElement !== $(id)) $(id).value = v;
     $('ceInfo').textContent = `${(z.N * z.L).toLocaleString('de-DE')} LEDs · Signal ${z.w}×${z.h}: jeder Streifen ist 16 px breit und in Längsrichtung 1 px je LED.`;
     renderSpout();
   }
   document.querySelectorAll('[data-surface]').forEach((b) => { b.onclick = () => { if (S.surface !== b.dataset.surface) set('surface', b.dataset.surface); }; });
-  for (const [id, key, lo, hi] of [['ceStrips', 'strips', 1, 64], ['cePx', 'px', 16, 2048]]) {
+  for (const [id, key, lo, hi] of [['ceStrips', 'strips', 1, 64], ['cePx', 'px', 16, 2048], ['pxStrips', 'strips', 1, 64], ['pxLeds', 'px', 16, 2048]]) {
     $(id).addEventListener('change', (e) => {
       const v = Math.min(hi, Math.max(lo, Math.round(+e.target.value) || CEILING.size({})[key === 'px' ? 'L' : 'N']));
       e.target.value = v;
@@ -1064,6 +1070,11 @@
     strobeWhite:   { label: 'White-Strobe (halten)',      type: 'momentary' },
     strobeColor:   { label: 'Color-Strobe (halten)',      type: 'momentary' },
     beatFlash:     { label: 'Beat-Flash (halten)',        type: 'momentary' },
+    beatCut:       { label: 'Beat-Cut: Schwarz auf jede Kick (halten)', type: 'momentary' },
+    beatCutLatch:  { label: 'Beat-Cut an/aus',            type: 'latch', fx: 'beatCut' },
+    washClean:     { label: 'Putzlicht an/aus',           type: 'trigger' },
+    washC1:        { label: 'Dauerfarbe 1 an/aus',        type: 'trigger' },
+    washC2:        { label: 'Dauerfarbe 2 an/aus',        type: 'trigger' },
     rgbBurst:      { label: 'RGB-Glitch-Burst (halten)',  type: 'momentary' },
     preset:        { label: 'Preset starten',             type: 'trigger', arg: 'preset' },
     ...(IS_WEB ? {} : {
@@ -1102,6 +1113,8 @@
     logoSize:      { label: 'Regler: Logo-Größe',         type: 'value', path: 'logo.size', min: 0.05, max: 1 },
     gain:          { label: 'Regler: Gain',               type: 'value', path: 'audio.gain', min: -24, max: 24 },
     strobeRate:    { label: 'Regler: Strobe-Frequenz',    type: 'value', path: 'fx.strobeRate', min: 2, max: 25, round: true },
+    cutMs:         { label: 'Regler: Beat-Cut-Dauer',     type: 'value', path: 'fx.cutMs', min: 50, max: 400, round: true },
+    washFade:      { label: 'Regler: Putzlicht-Fade-Zeit', type: 'value', path: 'wash.fade', min: 1, max: 10 },
   };
   function argOptions(kind) {
     switch (kind) {
@@ -1280,6 +1293,10 @@
       mom('midi-' + m.id, m.action, on, m.arg);
       return;
     }
+    if (def.type === 'latch') {                 // wie das Dauer-An-Pad: jeder Druck schaltet um
+      if (on && !(kind === 'cc' && was)) toggleLatch(def.fx);
+      return;
+    }
     if (!on || (kind === 'cc' && was)) return; // Trigger nur auf steigender Flanke
     switch (m.action) {
       case 'preset': set('visual.preset', Math.min(PRESETS.length - 1, m.arg | 0)); break;
@@ -1300,6 +1317,9 @@
       case 'blackout': set('master.blackout', !S.master.blackout); break;
       case 'auto': set('auto.enabled', !S.auto.enabled); break;
       case 'logoAuto': set('logo.auto.enabled', !S.logo.auto.enabled); break;
+      case 'washClean': toggleWash('clean'); break;
+      case 'washC1': toggleWash('c1'); break;
+      case 'washC2': toggleWash('c2'); break;
     }
   }
 
@@ -1356,6 +1376,18 @@
   $('outApply').onclick = () => bridge.win('size', { w: +$('outW').value, h: +$('outH').value });
   $('outShow').onclick = () => bridge.win('show');
   $('outCenter').onclick = () => bridge.win('center');
+  $('outUnanchor').onclick = () => bridge.win('unanchor');
+  // Verankerung des Output-Fensters (Vollbild auf Monitor) und „Nicht stören“ unter Linux
+  if (bridge.onAnchor) bridge.onAnchor((d) => {
+    $('outAnchorBox').hidden = !d.on && !d.missing;
+    $('outAnchor').textContent = d.on ? `🔒 Verankert auf Monitor ${d.display + 1} (${d.size}) – immer zuoberst, ohne Maus, kein Bildschirmschoner`
+      : '⚠ Verankerter Monitor nicht gefunden – das Bild liegt auf ihm, sobald er wieder angeschlossen ist';
+    const n = d.dnd || {};
+    $('outDnd').textContent = n.state === 'on' ? `🔕 Systemmeldungen unterdrückt (${n.desk}) – nach dem Lösen bzw. Beenden wieder wie vorher`
+      : n.state === 'err' ? '⚠ ' + n.text
+      : n.state === 'manual' ? `Auf diesem Desktop (${n.desk || 'unbekannt'}) kann die App Meldungen nicht selbst abschalten – bitte dort „Nicht stören“ einschalten.`
+      : n.state === 'idle' && n.desk ? `Desktop: ${n.desk} – Meldungen werden beim Verankern unterdrückt.` : '';
+  });
   $('outDisplay').onclick = () => bridge.win('display', +$('displays').value);
 
   // ------------------------------------------------------------ Spout-Ausgabe (nur Windows)
@@ -1431,7 +1463,8 @@
     if (y.version) return ['err', 'Ein Rechner im Netz nutzt eine andere Version von The Wall Control. Bitte überall dieselbe installieren.', 'Version'];
     if (y.twoMasters) return ['warn', `Zwei Master im Netz (${list}). Bitte nur einen Rechner auf Master stellen.`, 'zwei Master'];
     if (y.role === 'master') return y.ok ? ['ok', '● Verbunden mit ' + list, 'verbunden'] : ['warn', 'Kein anderer Rechner gefunden. Dort LAN-Sync auf Slave stellen, gleicher Port, Firewall erlauben.', 'allein'];
-    if (y.ok) return ['ok', '● Folgt dem Master ' + y.master, 'folgt'];
+    const au = y.audio === 'ok' ? ' · Audio vom Master kommt an' : y.audio === 'wait' ? '\nAudio vom Master: es kommen keine Audio-Daten an (Master auf 2.1 aktualisiert?). Eigene Analyse läuft.' : '';
+    if (y.ok) return [y.audio === 'wait' ? 'warn' : 'ok', '● Folgt dem Master ' + y.master + au, 'folgt'];
     if (y.lost) return ['warn', `Master ${y.master} antwortet nicht – dieser Rechner läuft allein weiter.`, 'Master weg'];
     return ['warn', 'Warte auf den Master. Gleicher Port, gleiches Netzwerk, Firewall erlauben.', 'wartet'];
   }
@@ -1510,6 +1543,222 @@
     bridge.onNetScene((i) => recallScene(i));
   }
 
+  // ------------------------------------------------------------ Art-Net-Ausgang der Decke (Setup → Art-Net Out / Pixel-Map)
+  // Neu gezeichnet wird verzögert: Ein Feld meldet seine Änderung beim Verlassen – danach steht der Fokus schon im nächsten,
+  // und genau dorthin kommt er nach dem Neuzeichnen zurück (Tab-Taste läuft weiter).
+  function renderPixmapSoon() {
+    if (IS_WEB) return;
+    clearTimeout(renderPixmapSoon.t);
+    renderPixmapSoon.t = setTimeout(renderPixmap, 0);
+  }
+  const PX_MODES = [['port', 'Universen: je Port neu'], ['flow', 'Universen: fortlaufend']];
+  const pxOpts = (list, v) => list.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  function renderPixmap() {
+    const box = $('pxCtrls');
+    if (!box) return;
+    const P = S.pixmap, z = CEILING.size(S.ceiling), PM = window.META.PIXMAP;
+    const act = document.activeElement, focusK = act && box.contains(act) ? act.dataset.k : null;
+    const test = pixInfo && pixInfo.test;
+    const num = (k, v, lo, hi, w = '') => `<input type="number" data-k="${k}" value="${v}" min="${lo}" max="${hi}"${w ? ` style="width:${w}"` : ''}>`;
+    box.innerHTML = P.ctrls.map((c, i) => {
+      const lay = PM.layout(c, z.L, z.N);
+      const ports = c.ports.map((p, k) => {
+        const lp = lay.ports[k];
+        const segs = p.segs.map((g, n) => `<span class="pxseg" title="Segment ${n + 1}: Bahn ${g.s}, LED ${g.a} → ${g.b}">`
+          + `<i>B</i>${num(`${i}.ports.${k}.segs.${n}.s`, g.s, 1, 64, '3.2em')}${num(`${i}.ports.${k}.segs.${n}.a`, g.a, 1, 4096, '4.2em')}<em>→</em>${num(`${i}.ports.${k}.segs.${n}.b`, g.b, 1, 4096, '4.2em')}`
+          + `<button data-act="swap" data-c="${i}" data-p="${k}" data-g="${n}" title="Richtung umdrehen">⇄</button><button data-act="delseg" data-c="${i}" data-p="${k}" data-g="${n}" title="Segment löschen">×</button></span>`).join('');
+        const on = test && test.mode === 'port' && test.arg && test.arg.c === i && test.arg.p === k;
+        return `<div class="pxport"><div class="pxph"><b>Port ${k + 1}</b><small>${lp.px ? `${lp.px} LEDs · ab ${PM.uniName(lp.uni)}${lp.off ? ' Kanal ' + (lp.off + 1) : ''} · ${lp.count} Univ.` : 'leer'}</small>`
+          + `<button data-act="test" data-c="${i}" data-p="${k}" class="${on ? 'primary' : ''}" title="Port testen: Segment 1 grün, Segment 2 blau, weißer Punkt in Datenrichtung">▶</button>`
+          + `<button data-act="addseg" data-c="${i}" data-p="${k}" title="Segment anhängen">+</button><button data-act="delport" data-c="${i}" data-p="${k}" title="Port löschen">×</button></div>${segs}</div>`;
+      }).join('');
+      const live = pixInfo && pixInfo.ctrls[i];
+      return `<div class="pxc${c.on ? '' : ' off'}">
+        <div class="row"><input type="checkbox" data-k="${i}.on"${c.on ? ' checked' : ''} title="Diesen Controller beliefern"><input type="text" class="txt grow" data-k="${i}.name" value="${esc(c.name)}" maxlength="32" spellcheck="false"><button data-act="delc" data-c="${i}" title="Controller entfernen">×</button></div>
+        <div class="row"><span class="lbl">IP</span><input type="text" class="txt grow" data-k="${i}.ip" value="${esc(c.ip)}" placeholder="z. B. 192.168.1.50" spellcheck="false">
+          <select data-k="${i}.order" title="Farbreihenfolge der LEDs">${pxOpts(PM.ORDERS.map((o) => [o, o]), c.order)}</select></div>
+        <div class="dmxaddr">
+          <label>Net ${num(`${i}.net`, c.net, 0, 127)}</label><label>Subnet ${num(`${i}.subnet`, c.subnet, 0, 15)}</label><label>Universum ${num(`${i}.universe`, c.universe, 0, 15)}</label>
+          <label title="Feste Anzahl Universen je Port (wie am Controller eingestellt). 0 = so viele wie nötig">Univ. je Port ${num(`${i}.perPort`, c.perPort, 0, 64)}</label>
+        </div>
+        <div class="row"><select data-k="${i}.uniMode" class="grow">${pxOpts(PX_MODES, c.uniMode)}</select>
+          <select data-k="${i}.chans" data-type="number" title="510 = 170 ganze Pixel je Universum · 512 = Kanäle lückenlos, Pixel dürfen über die Grenze gehen">${pxOpts([[510, '510 Kanäle (170 px)'], [512, '512 Kanäle']], c.chans)}</select></div>
+        <div class="hint">${c.ports.length} Ports · ${lay.px.toLocaleString('de-DE')} LEDs · ${lay.universes} Universen${lay.universes ? ` (${PM.uniName(lay.first)} – ${PM.uniName(lay.last)})` : ''}${live && live.err ? `<br><b class="err">${esc(live.err)}</b>` : ''}</div>
+        <div class="pxports">${ports}</div>
+        <button data-act="addport" data-c="${i}" class="grow">+ Port</button>
+      </div>`;
+    }).join('') || '<div class="hint">Noch kein Controller. „1,5-Bahnen-Muster erzeugen“ legt die Controller mit allen Ports an.</div>';
+    // Hinweise: Bahn-Ende, zu wenige Universen je Port, doppelte Universen, Grenze von Art-Net
+    const warn = [];
+    P.ctrls.forEach((c) => {
+      const l = PM.layout(c, z.L, z.N);
+      for (const w of l.warn) warn.push(`${c.name}: ${w}`);
+      if (l.over) warn.push(`${c.name}: Universum über 127.15.15 – Start-Universum kleiner wählen.`);
+    });
+    warn.push(...PM.clashes(P.ctrls, z.L, z.N));
+    $('pxWarn').hidden = !warn.length;
+    $('pxWarn').textContent = warn.slice(0, 6).join('\n') + (warn.length > 6 ? `\n… und ${warn.length - 6} weitere` : '');
+    document.querySelectorAll('[data-pxtest]').forEach((b) => b.classList.toggle('primary', !!test && b.dataset.pxtest === test.mode));
+    if (focusK) { const el = box.querySelector(`[data-k="${focusK}"]`); if (el) el.focus(); }
+  }
+  // alle Änderungen über eine Kopie der Controller-Liste (main.js bereinigt und meldet den gültigen Stand zurück)
+  function pxChange(fn) {
+    const ctrls = clone(S.pixmap.ctrls);
+    fn(ctrls);
+    set('pixmap.ctrls', ctrls);
+  }
+  if (!IS_WEB) {
+    $('pxCtrls').addEventListener('change', (e) => {
+      const k = e.target.dataset.k;
+      if (!k) return;
+      const v = e.target.type === 'checkbox' ? e.target.checked : (e.target.type === 'number' || e.target.dataset.type === 'number') ? Math.round(+e.target.value) : e.target.value;
+      pxChange((c) => setPath(c, k, v));
+    });
+    $('pxCtrls').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      const i = +b.dataset.c, k = +b.dataset.p, n = +b.dataset.g, z = CEILING.size(S.ceiling);
+      const act = b.dataset.act;
+      if (act === 'test') {
+        const t = pixInfo && pixInfo.test, same = t && t.mode === 'port' && t.arg && t.arg.c === i && t.arg.p === k;
+        bridge.pixTest(same ? null : { mode: 'port', arg: { c: i, p: k } });
+        return;
+      }
+      if (act === 'delc' && !confirm(`„${S.pixmap.ctrls[i].name}“ mit allen Ports entfernen?`)) return;
+      pxChange((c) => {
+        const segs = c[i] && c[i].ports[k] && c[i].ports[k].segs;
+        if (act === 'delc') c.splice(i, 1);
+        else if (act === 'addport') {
+          const last = c[i].ports.length ? c[i].ports[c[i].ports.length - 1].segs.slice(-1)[0] : null;
+          c[i].ports.push({ segs: [{ s: last ? Math.min(z.N, last.s + 1) : 1, a: 1, b: z.L }] });
+        } else if (act === 'delport') c[i].ports.splice(k, 1);
+        else if (act === 'addseg') { const l = segs[segs.length - 1]; segs.push({ s: l ? Math.min(z.N, l.s + 1) : 1, a: 1, b: z.L }); }
+        else if (act === 'delseg') segs.splice(n, 1);
+        else if (act === 'swap') { const g = segs[n]; [g.a, g.b] = [g.b, g.a]; }
+      });
+    });
+    $('pxAdd').onclick = () => pxChange((c) => { if (c.length < 8) c.push(window.META.PIXMAP.cleanCtrl({ ports: [] }, c.length)); });
+    $('pxTemplate').onclick = () => {
+      const n = Math.min(8, Math.max(1, Math.round(+$('pxCount').value) || 2)), z = CEILING.size(S.ceiling);
+      if (S.pixmap.ctrls.some((c) => c.ports.length) && !confirm(`Alle Ports neu belegen: ${z.N} Bahnen × ${z.L} LEDs auf ${n} Controller, je 3 Bahnen auf 2 Ports?\nName, IP, Universum und Farbreihenfolge bleiben erhalten.`)) return;
+      set('pixmap.ctrls', window.META.PIXMAP.template(z.N, z.L, n, S.pixmap.ctrls));
+    };
+    $('pxCount').value = Math.max(1, S.pixmap.ctrls.length || 2);
+    document.querySelectorAll('[data-pxtest]').forEach((b) => {
+      b.onclick = () => {
+        const mode = b.dataset.pxtest, t = pixInfo && pixInfo.test;
+        if (!mode || (t && t.mode === mode && mode !== 'strip')) { bridge.pixTest(null); return; }
+        bridge.pixTest({ mode, arg: mode === 'strip' ? Math.max(1, Math.round(+$('pxStripN').value) || 1) : null });
+      };
+    });
+    $('pxStripN').addEventListener('change', () => { const t = pixInfo && pixInfo.test; if (t && t.mode === 'strip') bridge.pixTest({ mode: 'strip', arg: Math.max(1, Math.round(+$('pxStripN').value) || 1) }); });
+  }
+  // Zustand vom Main-Prozess (1× pro Sekunde)
+  let pixInfo = null, pixTestKey = '';
+  function renderPixState() {
+    const d = pixInfo;
+    if (!d) return;
+    const n = d.ctrls.filter((c) => c.on && c.ip).length;
+    const errs = d.ctrls.map((c) => c.err).filter(Boolean);
+    const what = d.test ? ({ rgbw: 'RGBW', strips: 'Bahnen-Durchlauf', strip: `Bahn ${d.test.arg} blinkt`, port: d.test.arg ? `Controller ${d.test.arg.c + 1}, Port ${d.test.arg.p + 1}` : 'Port' }[d.test.mode] || d.test.mode) : '';
+    const testTxt = d.test ? `🧪 Testmuster läuft (${what}) – „Test aus“ beendet es.\n` : '';
+    const st = {
+      off: ['', 'Aus – die Decke läuft weiter über Spout / das Output-Fenster.', 'aus'],
+      wall: ['warn', 'Sendet nur im Modus LED-Decke (Hauptseite: „LED-Wand / LED-Decke“).', 'nur Decke'],
+      nocfg: ['warn', 'Kein Controller mit IP-Adresse – Vorlage erzeugen und IPs eintragen.', 'keine IP'],
+      wait: ['warn', 'Wartet auf Bilder vom Output-Fenster …', 'wartet'],
+      err: ['err', errs.join('\n'), 'Fehler'],
+      ok: ['ok', `● Sendet ${d.fps} Bilder/s · ${d.universes} Universen · ${d.pps.toLocaleString('de-DE')} Pakete/s an ${n} Controller`, `${d.fps} Hz`],
+    }[d.state] || ['', '', ''];
+    setState('pixState', d.test && st[0] !== 'err' ? 'warn' : st[0], testTxt + st[1]);
+    $('pixShort').textContent = d.test ? 'Test' : st[2];
+    chip('chArt', d.state === 'off' && !d.test ? 'off' : d.test ? 'warn' : st[0] || 'off', `Art-Net-Ausgang Decke: ${d.test ? 'Testmuster' : st[2]}\n${testTxt}${st[1]}`);
+    // Port-Buttons und Fehler je Controller nur neu zeichnen, wenn sich daran etwas ändert
+    const key = JSON.stringify([d.test, d.ctrls.map((c) => c.err)]);
+    if (key !== pixTestKey) { pixTestKey = key; renderPixmapSoon(); }
+  }
+  if (bridge.onPixInfo) bridge.onPixInfo((d) => { pixInfo = d; renderPixState(); });
+  renderPixmap();
+
+  // ------------------------------------------------------------ Countdown (⚙ Setup → Countdown)
+  var CDM = window.META.COUNTDOWN;   // var: refresh() darf renderCountdown() schon vor diesem Block aufrufen
+  var cdLive = null;                 // letzter Stand aus dem Output (eigener Countdown, Test oder der des Masters)
+  const cdLong = (sec) => {
+    const d = Math.floor(sec / 86400);
+    return d ? `${d} ${d === 1 ? 'Tag' : 'Tage'} ${CDM.clock(sec - d * 86400)}` : CDM.clock(sec);
+  };
+  const cdTesting = () => !!(cdLive && cdLive.test) || CDM.testOn(+S.master.cdTest || 0, Date.now());
+  function renderCountdown() {
+    if (!CDM) return;
+    const c = CDM.clean(S.countdown);
+    if (document.activeElement !== $('cdAt')) $('cdAt').value = c.at;
+    if (document.activeElement !== $('cdText')) $('cdText').value = c.text;
+    $('cdMode').querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === c.mode));
+    $('cdCycle').hidden = c.mode !== 'cycle';
+    $('cdAnchors').querySelectorAll('[data-a]').forEach((b) => {
+      const a = CDM.ANCHORS.find((x) => x[0] === b.dataset.a);
+      b.classList.toggle('on', Math.abs(c.x - a[2]) < 0.005 && Math.abs(c.y - a[3]) < 0.005);
+    });
+    renderCdState();
+  }
+  function renderCdState() {
+    const c = CDM.clean(S.countdown), now = Date.now(), t = CDM.time(c.at), rem = (t - now) / 1000, L = cdLive;
+    const testing = cdTesting();
+    const btn = testing ? '■ Test abbrechen' : '▶ Test starten';
+    if ($('cdTest').textContent !== btn) $('cdTest').textContent = btn;
+    $('cdTest').classList.toggle('on', testing);
+    const live = (l) => (l.ph === 'final' ? 'Final Screen läuft' : l.ph === 'count' ? `läuft · noch ${cdLong(l.rem)}`
+      : l.ph === 'wait' ? `scharf · noch ${cdLong(l.rem)}` : 'vorbei');
+    let txt, cls, short = '⏱';
+    if (testing) {
+      txt = L && L.ph === 'final' ? '🧪 Test: Final Screen' : `🧪 Test läuft: ${L && L.rem != null ? CDM.clock(L.rem) : '15'}`;
+      cls = 'warn'; short = '⏱ TEST';
+    } else if (L && L.master && L.ph !== 'off') {
+      txt = `⇄ Countdown vom Master: ${live(L)}`; cls = 'ok';
+      if (L.rem != null && L.rem > 0 && L.rem < 3600) short = '⏱ ' + CDM.clock(L.rem);
+    } else if (!c.armed) {
+      txt = `Nicht scharf · Zielzeit ${CDM.format(t)}`; cls = 'off';
+    } else if (rem <= -c.hold) {
+      txt = `⚠ Zielzeit ${CDM.format(t)} ist vorbei – bitte neue Zielzeit eintragen`; cls = 'err';
+    } else if (rem <= 0) {
+      txt = '🎉 Final Screen läuft'; cls = 'ok';
+    } else {
+      const show = CDM.SHOW.find(([v]) => v === c.show);
+      txt = `● Scharf · noch ${cdLong(rem)} bis ${CDM.format(t)} · im Bild ${show ? show[1] : ''}`; cls = 'ok';
+      if (rem < 3600) short = '⏱ ' + CDM.clock(rem);
+    }
+    const el = $('cdState');
+    if (el.textContent !== txt) el.textContent = txt;
+    el.className = 'cdstate ' + cls;
+    // kleiner Punkt in der Statusleiste, solange scharf, im Test oder vom Master gesteuert
+    const chipOn = testing || c.armed || !!(L && L.master && L.ph !== 'off');
+    $('chCd').hidden = !chipOn;
+    if (chipOn) {
+      chip('chCd', cls === 'off' ? 'warn' : cls, 'Countdown: ' + txt);
+      if ($('chCd').textContent !== short) $('chCd').textContent = short;
+    }
+  }
+  $('cdAnchors').innerHTML = CDM.ANCHORS.map(([id, name]) => `<button data-a="${id}" class="a-${id}" title="${name}">${name}</button>`).join('');
+  $('cdAnchors').onclick = (e) => {
+    const b = e.target.closest('[data-a]');
+    if (!b) return;
+    const a = CDM.ANCHORS.find((x) => x[0] === b.dataset.a);
+    set('countdown.x', a[2]); set('countdown.y', a[3]);
+    refresh('countdown');
+  };
+  $('cdMode').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (b) { set('countdown.mode', b.dataset.mode); renderCountdown(); } };
+  $('cdAt').onchange = () => { if ($('cdAt').value) set('countdown.at', $('cdAt').value.length === 16 ? $('cdAt').value + ':00' : $('cdAt').value); renderCountdown(); };
+  $('cdNewYear').onclick = () => { set('countdown.at', CDM.newYear()); renderCountdown(); };
+  $('cdText').onchange = () => { set('countdown.text', $('cdText').value); };
+  $('cdTest').onclick = () => {
+    const stop = cdTesting();
+    cdLive = null;
+    set('master.cdTest', stop ? 0 : Date.now());
+    renderCdState();
+  };
+  setInterval(renderCdState, 250);
+  renderCountdown();
+
   // ------------------------------------------------------------ Tastatur
   const holdKeys = { s: 'strobe', x: 'blackoutFlash' };
   document.addEventListener('keydown', (e) => {
@@ -1557,6 +1806,7 @@
   bridge.onStatus((st) => {
     if (st.kind === 'devices') { devices = st.list; renderDevices(); return; }
     if (st.kind !== 'status') return;
+    if (st.cd) cdLive = st.cd;
     syncLatches(st.moms);
     syncClips(st);
     pushGraph(st);
@@ -1718,7 +1968,7 @@
 
   // ------------------------------------------------------------ Touch-Quick-Pad-Sidebar
   const PAD_BLOCKS = [
-    ['flashes', 'Live-Flashes (halten)'], ...(IS_WEB ? [] : [['clips', 'Clips & Memes'], ['shots', 'Decken-Flashes'], ['room', 'Raum-Übergabe']]), ['latch', 'Dauer-An (einrasten)'], ['colors', 'Farb-Shortcuts'],
+    ['flashes', 'Live-Flashes (halten)'], ...(IS_WEB ? [] : [['clips', 'Clips & Memes'], ['shots', 'Decken-Flashes'], ['room', 'Raum-Übergabe']]), ['latch', 'Dauer-An (einrasten)'], ['wash', 'Putzlicht & Dauerfarben'], ['colors', 'Farb-Shortcuts'],
     ['scenes', 'Szenen'], ['presets', 'Preset-Favoriten'],
   ];
   const PAD_FLASHES = [
@@ -1726,6 +1976,7 @@
     { type: 'strobeColor',   label: 'COLOR STROBE', sub: 'aktuelle Farbe' },
     { type: 'beatFlash',     label: 'BEAT-FLASH',   sub: 'auf jeder Kick' },
     { type: 'blackoutFlash', label: 'BLACKOUT',     sub: 'halten', cls: 'f-black' },
+    { type: 'beatCut',       label: 'BEAT-CUT',     sub: 'Schwarz auf Kick', cls: 'f-black' },
     { type: 'rgbBurst',      label: 'RGB-GLITCH',   sub: 'Burst', cls: 'f-rgb' },
   ];
   const PAD_LATCH = [
@@ -1733,6 +1984,7 @@
     { type: 'rgbBurst',    label: 'RGB-GLITCH',   sub: 'Dauer-An', cls: 'f-rgb' },
     { type: 'strobeColor', label: 'COLOR STROBE', sub: 'Dauer-An' },
     { type: 'strobeWhite', label: 'WHITE STROBE', sub: 'Dauer-An', cls: 'f-white' },
+    { type: 'beatCut',     label: 'BEAT-CUT',     sub: 'Dauer-An', cls: 'f-black' },
   ];
   const PAD_COLORS = ['red', 'blue', 'green', 'clubred', 'cyber', 'redblue', 'rbw', 'orblue', 'cycle'];
   let padEditOpen = false;
@@ -1900,6 +2152,18 @@
       }
     }
 
+    // Putzlicht & Dauerfarben: Tap = weich an, nochmal = weich aus
+    g = block('wash', 'Putzlicht & Dauerfarben · Tap = an/aus');
+    if (g) {
+      for (const [id, label, sub] of washPads()) {
+        const hex = window.META.WASH.hex(id, S.wash);
+        const el = padEl(`<span class="sw"><i style="background:${hex}"></i></span>${esc(label)}<small>${esc(sub)}</small>`, 'washpad');
+        el.dataset.wash = id;
+        bindTap(el, () => toggleWash(id));
+        g.append(el);
+      }
+    }
+
     // 3) Farb-Shortcuts
     g = block('colors', 'Farben · 1 Tap');
     if (g) {
@@ -1947,7 +2211,27 @@
       });
     }
     updatePadActive();
+    updateWashPads();
   }
+
+  // ------------------------------------------------------------ Putzlicht & Dauerfarben
+  function washPads() { return [['clean', 'PUTZLICHT', 'Dauerweiß'], ['c1', S.wash.colors[0].name, 'Dauerfarbe 1'], ['c2', S.wash.colors[1].name, 'Dauerfarbe 2']]; }
+  function toggleWash(id) { set('master.wash', S.master.wash === id ? '' : id); }
+  function updateWashPads() {
+    document.querySelectorAll('[data-wash]').forEach((el) => el.classList.toggle('latched', el.dataset.wash === S.master.wash));
+  }
+  function renderWash() {
+    S.wash.colors.forEach((c, i) => {
+      if (document.activeElement !== $('washHex' + i)) $('washHex' + i).value = c.hex;
+      if (document.activeElement !== $('washName' + i)) $('washName' + i).value = c.name;
+    });
+  }
+  [0, 1].forEach((i) => {
+    const upd = (k, v) => set('wash.colors', S.wash.colors.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
+    $('washHex' + i).addEventListener('change', (e) => upd('hex', e.target.value));
+    $('washName' + i).addEventListener('change', (e) => upd('name', e.target.value.trim() || (i ? 'Dauerfarbe 2' : 'Dauerfarbe 1')));
+  });
+  renderWash();
 
   function updatePadActive() {
     const pad = $('pad');
@@ -1959,9 +2243,9 @@
   $('btnPad').onclick = () => set('ui.pad', { ...S.ui.pad, open: !S.ui.pad.open });
   $('btnFull').onclick = () => bridge.win('controlFullscreen');
 
-  // ------------------------------------------------------------ Einstellungen / Setup (LAN-Sync, Raum-Übergabe, Art-Net, MIDI)
+  // ------------------------------------------------------------ Einstellungen / Setup (Output, LAN-Sync, Raum-Übergabe, Art-Net, MIDI)
   // Einmal einrichten, im Live-Betrieb selten nötig → eigenes Fenster statt Bereiche auf der Hauptseite
-  let suTab = IS_WEB ? 'midi' : 'sync';
+  let suTab = 'output';
   function showSetup(on, tab) {
     const box = $('setup');
     if (tab) suTab = tab;
@@ -2105,7 +2389,7 @@
   // ------------------------------------------------------------ Init
   if (IS_WEB) $('outTitle').textContent = 'Output / Performance';
   initAccordions();
-  ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings', 'ceiling', 'sync', 'artnet', 'room', 'colorCycleBeats', 'videos', 'output'].forEach(refresh);
+  ['master', 'auto', 'palette', 'logo', 'visual', 'audio', 'fx', 'scenes', 'midi.mappings', 'ceiling', 'sync', 'artnet', 'room', 'colorCycleBeats', 'videos', 'output', 'countdown'].forEach(refresh);
   renderGenres();
   renderPresets();
   renderPalettes();

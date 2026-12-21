@@ -3,6 +3,37 @@
 Alle nennenswerten Änderungen an **The Wall Control**. Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.1.0] – unveröffentlicht
+
+Erweiterungen nach dem ersten Live-Einsatz. Einstellungen aus 2.0.x werden übernommen.
+
+### Neu
+- **LED-Decke direkt per Art-Net (ohne Resolume):** *⚙ Setup → Art-Net Out / Pixel-Map*. Unicast an mehrere Controller mit IP,
+  Start-Universum (Net · Subnet · Universum), Farbreihenfolge, Universen *je Port neu* oder *fortlaufend*, 510 oder 512 Kanäle, 30–44 Bilder/s.
+  Freie Segment-Zuordnung je Port; **„1,5-Bahnen-Muster erzeugen“** füllt alle Ports für den üblichen Zickzack-Aufbau (2 × 8 Ports, 24 Bahnen).
+  Testmuster *RGBW*, *Bahn für Bahn*, *eine Bahn* und *Port testen*. Warnung bei doppelten Universen, Statuspunkt **ART**. Windows und Linux.
+  Gemessen mit einem simulierten Controller: 96 Universen, rund 4200 Pakete/s bei 44 Bilder/s, etwa 3 % zusätzliche CPU.
+  **Noch nicht an echter Hardware getestet.**
+- **Beat-Cut:** schwarz auf jeder Kick, als Quick-Pad (halten oder einrasten) und MIDI-Aktion. Dunkel-Zeit 50–400 ms, hart oder weich zurück.
+- **Putzlicht & 2 Dauerfarben:** Quick-Pads und MIDI-Aktionen, weich ein- und ausgeblendet (1–10 s, Standard 4 s). Das Putzlicht ignoriert den
+  Master-Dimmer, BLACKOUT schaltet es trotzdem aus. Wird per LAN-Sync übernommen.
+- **Countdown (z. B. Silvester):** *⚙ Setup → Countdown*. Zielzeit nach Systemzeit, Einblendung ab 10 s bis 1 h oder sofort, Nachricht mit
+  Anzeigedauer, Schalter *Countdown scharf* und Statuspunkt **⏱**. Auf der Wand fest eingeblendet (Größe, Position, Kapsel) oder im Wechsel mit
+  Visual und Logo, optional die letzten 10 s groß in der Mitte. Final Screen immer zentriert mit Funken. Auf der Decke Lichtbalken und Lauflicht.
+  **Test** zählt 15 → 0 und zeigt 6 s die Nachricht. Mit LAN-Sync zählt der Slave nach der Uhr des Masters.
+- **Audio vom Master (LAN-Sync):** Bass, Mitten, Höhen, Kicks und BPM des Masters rund 50× pro Sekunde. Ein Slave ohne eigenes Audiokabel
+  reagiert damit genauso fein. Dafür brauchen beide Rechner 2.1.
+
+### Verbessert
+- **Kick-Erkennung neu:** Kicks werden am Anstieg im Kick-Band je Frequenz erkannt, mit Auto-Gain und selbst nachgeführter Schwelle statt fester
+  Schwelle, dazu eine Tempo-Sperre gegen Offbeat-Bässe. Mit synthetischem Club-Audio (laut, leise, Pegelsprünge, Subbass-Teppich, rollender
+  Offbeat-Bass, verzerrter Tekk, Break) gemessen: 120 von 125 Kicks bei 2–3 Fehlauslösern, die alte Erkennung kam auf 108 Kicks bei 10 Fehlauslösern.
+  Der Regler heißt jetzt **Kick-Empfindlichkeit** (0–100) und wird beim Update aus dem Genre-Profil gesetzt.
+- **Output-Einstellungen** (Fenster, Monitor, Spout, Render-Auflösung) liegen jetzt unter **⚙ Setup → Output**. Die Hauptseite bleibt aufgeräumt.
+- **Nichts mehr über der LED-Wand:** *Vollbild auf Monitor* verankert das Output auf dem Monitor – immer zuoberst, ohne Mauszeiger (bisher unter
+  Linux im Vollbild zu sehen), kein Bildschirmschoner oder Abschalten des Bildschirms, unter Linux echtes Vollbild und „Nicht stören“ (GNOME/Ubuntu,
+  Cinnamon, MATE, XFCE; ursprüngliche Einstellung kommt beim Lösen, Beenden oder nach einem Absturz zurück). Die Verankerung übersteht einen Neustart.
+
 ## [2.0.2] – 2026-12-19
 
 Feinschliff nach dem ersten Praxistest im Club. Einstellungen aus 2.0.x werden übernommen.

@@ -32,10 +32,19 @@ class AudioEngine {
     this.bpmRange = [70, 180];
     this.bassDbFast = -80;
     this.bassDbRef = -40;
+    // Kick-Erkennung (Transienten im Kick-Band, unabhängig von der Lautstärke)
+    this.kHist = [];       // letzte Bilder des Kick-Bands je Frequenz-Bin: { t, v: dB[] }
+    this.kPeak = -60;      // langsamer Spitzenwert des Kick-Bands (Auto-Gain)
+    this.kMean = 0;        // gleitender Mittelwert des Flusses zwischen den Kicks (dB)
+    this.kDev = 1;         // gleitende Streuung des Flusses zwischen den Kicks (dB)
+    this.kArmed = true;    // nach einer Kick erst wieder auslösen, wenn der Anstieg abgeklungen ist
+    this.kRise = 0;        // letzter Fluss (für Tests/Diagnose)
+    this.kickCfg = null;   // nur für Tests: Parameter überschreiben
+    this.kHitAvg = 0;      // typische Stärke (Fluss) der erkannten Kicks
     this.out = {
       bass: 0, mid: 0, high: 0, level: 0,
       beat: false, beatEnv: 0, snare: false, snareEnv: 0,
-      beatCount: 0, bpm: 0, calm: 0,
+      beatCount: 0, snareCount: 0, bpm: 0, calm: 0,
     };
   }
 
@@ -172,13 +181,59 @@ class AudioEngine {
     return v * v;
   }
 
-  update(dt, now, s) {
+  // Kick = schneller Anstieg im Kick-Band (40–160 Hz), je Frequenz-Bin gemessen (spektraler Fluss): Jedes Bin vergleicht sich
+  // mit seinem Minimum der letzten 90 ms, gemittelt wird über alle Bins. Ein stehender Subbass oder ein Offbeat-Bass
+  // trifft nur ein, zwei Bins – die Kick mit ihrem Tonhöhen-Abfall (150 → 50 Hz) dagegen alle.
+  // Die Schwelle führt sich selbst nach: Mittelwert + k × Streuung des Flusses zwischen den Kicks (die Kicks selbst zählen
+  // nicht mit). In dB ist das unabhängig von der Lautstärke. Dazu ein Auto-Gain-Tor: Viel leiser als die letzten Kicks
+  // (Nachhall, Hi-Hats im Break) zählt nicht. sens 0…100: 0 = nur sehr deutliche Kicks · 100 = auch schwache
+  detectKick(now, sens) {
+    const c = { k: 3.3, minRise: 3.9, gate: 27, decay: 1, ...(this.kickCfg || {}) };
+    const q = Math.min(1, Math.max(0, (Number.isFinite(sens) ? sens : 50) / 100)) - 0.5;   // −0,5 … +0,5
+    const k = c.k - 2.4 * q, minRise = c.minRise - 3 * q, gate = c.gate + 14 * q;
+    const [lo, hi] = this.binRange(40, 160), n = hi - lo, d = this.freqDb, h = this.kHist;
+    let cur = h.length > 8 ? h.shift() : null;
+    if (!cur || cur.v.length !== n) cur = { t: 0, v: new Float32Array(n) };
+    let flux = 0, pow = 0;
+    for (let i = 0; i < n; i++) {
+      const v = Math.max(-100, d[lo + i]);          // Stille nicht als riesigen Anstieg werten
+      let mn = v;
+      for (let j = 0; j < h.length; j++) if (now - h[j].t <= 90 && h[j].v[i] < mn) mn = h[j].v[i];
+      flux += Math.min(24, v - mn);
+      pow += Math.pow(10, v / 10);
+      cur.v[i] = v;
+    }
+    cur.t = now;
+    h.push(cur);
+    flux /= n;
+    const lvl = 10 * Math.log10(pow / n + 1e-14);
+    this.kRise = flux;
+    this.kPeak = Math.max(lvl, this.kPeak - c.decay * this.dt / 1.5, -100);
+    const thr = Math.max(minRise, this.kMean + k * this.kDev);
+    // Kandidat: über der Schwelle, nicht viel leiser als die letzten Kicks (Tor) und nicht viel schwächer als eine typische
+    // Kick (verzerrte Bässe zwischen den Kicks erzeugen kleinere Anstiege)
+    this.kHitAvg *= Math.exp(-this.dt / 1.5 / 8);
+    const hit = this.kArmed && flux > thr && lvl > this.kPeak - gate && flux > this.kHitAvg * 0.45;
+    if (hit) this.kArmed = false;
+    else if (flux < thr * 0.5) this.kArmed = true;
+    if (this.kArmed && !hit && flux < thr) {          // Hintergrund-Statistik nur zwischen den Kicks (~1,5 s)
+      const w = 1 - Math.exp(-this.dt / 1.5 / 1.5);
+      this.kMean += (flux - this.kMean) * w;
+      this.kDev += (Math.abs(flux - this.kMean) - this.kDev) * w;
+      this.kDev = Math.max(0.3, this.kDev);
+    }
+    return hit;
+  }
+
+  // ext: Audio-Daten vom LAN-Master ({ bass, mid, high, calm, bpm, beat, snare }) statt eigener Analyse
+  update(dt, now, s, ext) {
     this.dt = dt;
     this.gainDb = s.gain;
     this.autoGain = s.autoGain;
     const a = this.out;
     a.beat = false;
     a.snare = false;
+    if (ext) return this.external(dt, now, s, ext);
 
     let bassE = 0, midE = 0, bassN = 0, midN = 0, highN = 0;
     if (this.state === 'ok' && this.analyser) {
@@ -220,18 +275,48 @@ class AudioEngine {
     a.high = env(a.high, highN, rel);
     a.level = (a.bass + a.mid + a.high) / 3;
 
-    // Beat-Erkennung (Bass-Energie vs. gleitender Durchschnitt)
+    // Kick-Erkennung: Transienten im Kick-Band mit selbst nachgeführter Schwelle (s.o.)
     const k = 1 - Math.exp(-dt / 1.0);
     let beat = synthBeat;
-    if (!beat && bassE > 0 && bassE > this.bassAvg * s.beatThreshold && bassN > 0.1 && now - this.lastBeat > (s.minBeatMs || 220)) beat = true;
+    let kick = this.state === 'ok' && !!this.analyser && this.detectKick(now, s.kickSens);
+    // Tempo-Sperre: Steht das Tempo, zählt nichts früher als 0,6 Beats nach der letzten Kick (Offbeat-Bass, Hi-Hats) –
+    // außer es ist deutlich stärker als eine typische Kick. Drum & Bass (synkopiert) sperrt nur kurz.
+    if (kick && a.bpm > 0) {
+      const lock = (s.kickLock != null ? s.kickLock : 0.6) * 60000 / a.bpm;
+      if (now - this.lastBeat < lock && this.kRise < this.kHitAvg * 1.6) kick = false;
+    }
+    if (!beat && kick && !s.noKick && now - this.lastBeat > (s.minBeatMs || 220)) beat = true;
+    if (kick && beat) this.kHitAvg = this.kHitAvg ? this.kHitAvg + (this.kRise - this.kHitAvg) * 0.2 : this.kRise;
     this.bassAvg += (bassE - this.bassAvg) * k;
 
     // Snare / Breakbeat-Spitzen (eigene Schwelle, Mitten)
     let snare = false;
-    if (midE > 0 && midE > this.midAvg * (s.snareThreshold || s.beatThreshold * 1.1) && midN > 0.12 && now - this.lastSnare > 110) snare = true;
+    if (midE > 0 && midE > this.midAvg * (s.snareThreshold || 1.75) && midN > 0.12 && now - this.lastSnare > 110) snare = true;
     this.midAvg += (midE - this.midAvg) * k;
     if (s.testBeat && this.state !== 'ok' && synthBeat && (a.beatCount % 2 === 1)) snare = true;
 
+    this.beatOut(dt, now, s, beat, snare);
+
+    // Break-/Buildup-Erkennung über Roh-Pegel (unabhängig vom Auto-Gain)
+    const bassDb = bassE > 0 ? 10 * Math.log10(bassE + 1e-14) : -120;
+    this.bassDbFast += (bassDb - this.bassDbFast) * (1 - Math.exp(-dt / 0.5));
+    const up = this.bassDbFast > this.bassDbRef;
+    this.bassDbRef += (this.bassDbFast - this.bassDbRef) * (1 - Math.exp(-dt / (up ? 1.0 : 25)));
+    const sinceKick = now - this.lastBeat;
+    const quiet = sinceKick > 1600 || this.bassDbFast < this.bassDbRef - 12;
+    if (!s.breakDetect) a.calm = 0;
+    else if (beat && bassN > 0.3) a.calm = 0;                 // Drop → sofort volle Energie
+    else {
+      const target = quiet ? 1 : 0;
+      const tau = target > a.calm ? 1.5 : 0.25;
+      a.calm += (target - a.calm) * (1 - Math.exp(-dt / tau));
+    }
+    return a;
+  }
+
+  // Kick/Snare ausgeben: Hüllkurven, Zähler, BPM
+  beatOut(dt, now, s, beat, snare) {
+    const a = this.out;
     const beatTau = Math.max(0.03, (s.beatDecay || 160) / 1000);
     if (beat) {
       const iv = now - this.lastBeat;
@@ -249,6 +334,7 @@ class AudioEngine {
     if (snare) {
       this.lastSnare = now;
       a.snare = true;
+      a.snareCount++;
       a.snareEnv = 1;
     } else {
       a.snareEnv *= Math.exp(-dt / (beatTau * 0.8));
@@ -265,21 +351,22 @@ class AudioEngine {
     } else {
       a.bpm = 0;
     }
+  }
 
-    // Break-/Buildup-Erkennung über Roh-Pegel (unabhängig vom Auto-Gain)
-    const bassDb = bassE > 0 ? 10 * Math.log10(bassE + 1e-14) : -120;
-    this.bassDbFast += (bassDb - this.bassDbFast) * (1 - Math.exp(-dt / 0.5));
-    const up = this.bassDbFast > this.bassDbRef;
-    this.bassDbRef += (this.bassDbFast - this.bassDbRef) * (1 - Math.exp(-dt / (up ? 1.0 : 25)));
-    const sinceKick = now - this.lastBeat;
-    const quiet = sinceKick > 1600 || this.bassDbFast < this.bassDbRef - 12;
-    if (!s.breakDetect) a.calm = 0;
-    else if (beat && bassN > 0.3) a.calm = 0;                 // Drop → sofort volle Energie
-    else {
-      const target = quiet ? 1 : 0;
-      const tau = target > a.calm ? 1.5 : 0.25;
-      a.calm += (target - a.calm) * (1 - Math.exp(-dt / tau));
-    }
+  // Slave ohne eigenes Audiosignal: Pegel, Break und BPM kommen fertig vom Master, Kicks über dessen Zähler
+  external(dt, now, s, e) {
+    const a = this.out;
+    const lim = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+    // Pakete kommen ~50× pro Sekunde: kurz nachglätten, damit 60 FPS keine Treppen zeigen
+    const f = 1 - Math.exp(-dt / 0.02);
+    a.bass += (lim(e.bass) - a.bass) * f;
+    a.mid += (lim(e.mid) - a.mid) * f;
+    a.high += (lim(e.high) - a.high) * f;
+    a.level = (a.bass + a.mid + a.high) / 3;
+    a.calm = s.breakDetect ? lim(e.calm) : 0;
+    this.synth *= Math.exp(-dt / 0.18);
+    this.beatOut(dt, now, s, !!e.beat, !!e.snare);
+    if (e.bpm > 0) a.bpm = Math.round(e.bpm);
     return a;
   }
 

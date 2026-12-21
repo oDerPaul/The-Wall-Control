@@ -93,6 +93,10 @@
     }
     s.master.blackout = false;
     s.master.filter = 1;
+    s.master.wash = '';
+    s.master.cdTest = 0;
+    s.wash = META.WASH.clean(s.wash);
+    s.countdown = META.COUNTDOWN.clean(s.countdown);
     return s;
   }
 
